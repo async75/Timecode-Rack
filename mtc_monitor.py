@@ -384,7 +384,11 @@ class Monitor(QWidget):
 
 
 if __name__ == '__main__':
+    if sys.platform == "win32":
+        import ctypes
+        ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("async75.TimecodeRack")
     app = QApplication(sys.argv)
+    app.setApplicationVersion("0.1.0-beta.2")
     window = Monitor()
     window.show()
     sys.exit(app.exec())

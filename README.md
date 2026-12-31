@@ -1,8 +1,16 @@
+<img src="Timecode-Rack.png" alt="Timecode Rack" width="88">
+
 # Timecode Rack
 
 Windows x64 · MTC + LTC monitor · 简体中文 / English / 日本語
 
+[Download Windows x64 installer / 下载安装程序 / インストーラー](https://github.com/async75/Timecode-Rack/releases/tag/v0.1.0-beta.2)
+
 ## 快速开始
+
+运行 Setup-x64.exe 结尾的安装包，选择语言和安装目录。默认安装到当前用户目录，支持开始菜单、桌面快捷方式和 Windows 卸载。更新前请退出程序。安装包未签名。
+
+### 旧版便携包
 
 解压整个 Windows 压缩包，保留 _internal 文件夹，运行 Timecode-Rack.exe。无需另装 Python。
 
@@ -13,11 +21,11 @@ Windows x64 · MTC + LTC monitor · 简体中文 / English / 日本語
 
 ## Windows quick start
 
-Extract the complete ZIP and run Timecode-Rack.exe. Keep _internal beside it. Select a MIDI input for MTC or a stereo capture device and channel for LTC. Select fractional non-drop rates manually. F11 toggles full screen. Esc exits full screen.
+Run the unsigned x64 installer and select your language. For older portable releases, extract the complete ZIP and run Timecode-Rack.exe. Keep _internal beside it. Select a MIDI input for MTC or a stereo capture device and channel for LTC. Select fractional non-drop rates manually. F11 toggles full screen. Esc exits full screen.
 
 ## 使い方
 
-ZIP をすべて展開し、Timecode-Rack.exe を起動します。MTC は MIDI ポート、LTC は録音デバイスとチャンネルを選択してください。23.976 と 29.97 NDF は手動で選択します。F11 で全画面、Esc で戻ります。
+インストーラーで言語と保存先を選択します。旧ポータブル版では ZIP をすべて展開し、Timecode-Rack.exe を起動します。MTC は MIDI ポート、LTC は録音デバイスとチャンネルを選択してください。23.976 と 29.97 NDF は手動で選択します。F11 で全画面、Esc で戻ります。
 
 ## Build and test
 
@@ -27,7 +35,11 @@ Windows x64, Python 3.13. Use a fresh virtual environment.
     python monitor_check.py
     python check_languages.py
     python test_stability.py
-    python -m PyInstaller --windowed --onedir --hidden-import _cffi_backend --name Timecode-Rack mtc_monitor.py
+    python make_icon.py
+    python -m PyInstaller --noconfirm Timecode-Rack.spec
+    ISCC.exe setup.iss
+
+Use Inno Setup 6 with Japanese language support. ChineseSimplified.isl comes from the Inno Setup project.
 
 Preview build. Tests cover simulated signals, noisy LTC, direction, drop-frame boundaries, MIDI interruption, multilingual preferences, full screen and CSV export. Validate the actual audio interface, MIDI driver and show duration before production use.
 

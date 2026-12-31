@@ -107,6 +107,9 @@ def row(layout,*items):
     return line
 
 def build(w):
+    from pathlib import Path
+    icon=QIcon(str(Path(__file__).with_name('Timecode-Rack.ico')))
+    w.setWindowIcon(icon)
     w.setObjectName('console')
     w.setStyleSheet(STYLE)
     w.resize(1040,662)
@@ -187,6 +190,11 @@ def build(w):
     bar.setContentsMargins(12,5,10,5)
     bar.setSpacing(6)
     root.addWidget(toolbar)
+    from PySide6.QtWidgets import QLabel as IconLabel
+    mark=IconLabel()
+    mark.setPixmap(icon.pixmap(24,24))
+    mark.setToolTip('Timecode Rack 0.1.0-beta.2')
+    bar.addWidget(mark)
     clear=QPushButton('清空记录')
     clear.clicked.connect(w.clear)
     export=QPushButton('导出 CSV')
