@@ -2,11 +2,7 @@
 
 <h1 align="center">Timecode Rack</h1>
 
-<p align="center">
-  <strong>MTC / LTC 时间码监视器与发生器</strong><br>
-  MTC &amp; LTC monitor and generator for Windows<br>
-  MTC・LTC タイムコードモニター兼ジェネレーター
-</p>
+<p align="center">Windows x64 · MIDI Time Code · Linear Timecode · ASIO</p>
 
 <p align="center">
   <a href="#zh">简体中文</a> · <a href="#en">English</a> · <a href="#ja">日本語</a>
@@ -25,7 +21,7 @@
 <a id="zh"></a>
 ## 简体中文
 
-Timecode Rack 在同一窗口显示 MIDI 时间码（MTC）和音频时间码（LTC）。演出前可以用它向灯光台或播放系统发送测试码，排查线路时可以对照两路读数、帧率和 LTC 输入电平。
+上排显示 MIDI 端口收到的 MTC，下排显示声卡收到的 LTC。两路码值可以直接对照。排查 LTC 断码时，先看输入电平，再查跳码记录。
 
 ### 开始使用
 
@@ -49,7 +45,7 @@ Timecode Rack 在同一窗口显示 MIDI 时间码（MTC）和音频时间码（
 <a id="en"></a>
 ## English
 
-Timecode Rack displays MIDI Time Code (MTC) and Linear Timecode (LTC) in one Windows application. Send a test cue to a lighting console or playback system, then compare incoming timecodes, frame rates and LTC levels during soundcheck.
+The upper counter reads MTC from a MIDI port. The lower one reads LTC from an audio channel. If LTC drops out, check the input meter and the timecode log.
 
 ### Quick start
 
@@ -73,7 +69,7 @@ Install the vendor’s 64-bit ASIO driver. Click **ASIO** beside the LTC input o
 <a id="ja"></a>
 ## 日本語
 
-Timecode Rack は、MIDI タイムコード（MTC）とリニアタイムコード（LTC）を同じ画面で確認できる Windows アプリです。リハーサルでは照明卓や再生システムにテスト用のタイムコードを送り、受信値やフレームレート、LTC の入力レベルを確認できます。
+上段は MIDI ポートからの MTC、下段はオーディオ入力からの LTC です。LTC が途切れたときは、入力レベルとログでタイムコードの飛びを確認できます。
 
 ### 使い方
 
