@@ -26,7 +26,7 @@ class Output(QDialog):
         super().__init__(owner)
         self.owner=owner
         self.engine=None
-        self.setStyleSheet(STYLE)
+        self.setStyleSheet(STYLE.replace('Consolas','Menlo') if asio_audio.MAC else STYLE)
         self.resize(530,420)
         layout=QVBoxLayout(self)
         layout.setContentsMargins(18,16,18,16)
@@ -68,7 +68,7 @@ class Output(QDialog):
         self.stop.setObjectName('stop')
         self.stop.setEnabled(False)
         self.use_asio=False
-        self.asio_btn=button('ASIO',lambda:asio_audio.select_backend(self,self.asio_btn,self.scan))
+        self.asio_btn=button(asio_audio.BACKEND,lambda:asio_audio.select_backend(self,self.asio_btn,self.scan))
         self.asio_btn.setCheckable(True)
         self.asio_btn.setStyleSheet('QPushButton:checked{color:#ffbf69;border:1px solid #b7823c}')
         self.fields.append(self.asio_btn)
@@ -224,7 +224,7 @@ def output(owner):
 class Feedback(QDialog):
     def __init__(self,owner):
         super().__init__(owner)
-        self.setStyleSheet(STYLE)
+        self.setStyleSheet(STYLE.replace('Consolas','Menlo') if asio_audio.MAC else STYLE)
         self.resize(570,440)
         self.lang=owner.language
         self.worker=None

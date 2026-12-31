@@ -1,22 +1,28 @@
 """Optional Windows ASIO routes. Open only the selected physical channel."""
 import os
+import sys
+
+MAC = sys.platform == 'darwin'
+BACKEND = 'Core Audio' if MAC else 'ASIO'
+
 import numpy as np
 
 
 def discover(direction):
-    os.environ['SD_ENABLE_ASIO'] = '1'
+    if not MAC:
+        os.environ['SD_ENABLE_ASIO'] = '1'
     import sounddevice as sd
     devices = []
     for api in sd.query_hostapis():
-        if api['name'] != 'ASIO':
+        if api['name'] != BACKEND:
             continue
         for index in api['devices']:
             info = sd.query_devices(index)
             count = info['max_' + direction + '_channels']
             sr = round(info['default_samplerate'])
             if count and sr >= 32000:
-                devices.append(dict(name=f"ASIO · {info['name']} · {sr} Hz",
-                                    asio=index, sr=sr, count=count, sd=sd))
+                devices.append(dict(name=f"{BACKEND} · {info['name']} · {sr} Hz",
+                                    core=MAC, asio=index, sr=sr, count=count, sd=sd))
     return devices
 
 
@@ -29,6 +35,12 @@ def select_backend(owner, button, scan):
         lang = getattr(owner, 'language', None)
         if lang is None:
             lang = owner.owner.language
+        if MAC:
+            QMessageBox.warning(owner, BACKEND, (
+                '没有可用通道，请检查音频 MIDI 设置。',
+                'No available channels. Check Audio MIDI Setup.',
+                '使用可能なチャンネルがありません。Audio MIDI 設定を確認してください。')[lang])
+            return
         QMessageBox.warning(owner, 'ASIO', (
             '没有可用的 ASIO 通道。请检查 64 位驱动和声卡连接，关闭占用设备的软件后重启。',
             'No available ASIO channels. Check the 64-bit driver and connection, close other audio apps and restart.',
@@ -51,7 +63,7 @@ def channels(owner, index, direction):
 class Route:
     def __init__(self, device, channel, direction):
         if not 0 <= channel < device['count']:
-            raise ValueError('ASIO channel')
+            raise ValueError(BACKEND+' channel')
         self.device, self.channel, self.direction = device, channel, direction
 
     def start(self, generator):
@@ -78,6 +90,13 @@ class Session:
         device = (rx or tx).device
         sd = device['sd']
         def settings(route):
+            if device.get('core'):
+                if route.direction == 'input':
+                    mapping = [route.channel]
+                else:
+                    mapping = [-1] * route.device['count']
+                    mapping[route.channel] = 0
+                return sd.CoreAudioSettings(channel_map=mapping)
             return sd.AsioSettings(channel_selectors=[route.channel])
         def receive(data, frames, timing, status):
             rx.generator.send(data)
@@ -106,9 +125,9 @@ class Session:
 
     def add(self, route):
         if self.tx or (self.rx and route.direction == 'input'):
-            raise RuntimeError('ASIO: stop TX first / 请先停止发送 / 先に送信を停止してください')
+            raise RuntimeError(BACKEND+': stop TX first / 请先停止发送 / 先に送信を停止してください')
         if self.rx and self.rx.device['asio'] != route.device['asio']:
-            raise RuntimeError('ASIO: RX & TX must use the same driver / 收发请使用同一驱动 / 同じドライバーを選択してください')
+            raise RuntimeError(BACKEND+': RX & TX must use the same driver / 收发请使用同一驱动 / 同じドライバーを選択してください')
         previous = self.rx
         self.stop()
         if route.direction == 'input':

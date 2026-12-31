@@ -71,6 +71,8 @@ class Monitor(QWidget):
         self.refresh()
         # Prefer the explicitly configured input. Never guess among multiple devices.
         try:
+            if asio_audio.MAC:
+                raise FileNotFoundError
             cfg_path = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'cueflow', 'timecode.json')
             with open(cfg_path, encoding='utf-8') as f:
                 preferred = json.load(f).get('mtc_in', '')
@@ -383,11 +385,11 @@ class Monitor(QWidget):
         if self.use_asio and self.dev is not None:
             try:
                 if not asio_audio.session.stream or not asio_audio.session.stream.active:
-                    raise RuntimeError('ASIO input disconnected')
+                    raise RuntimeError(asio_audio.BACKEND+' input disconnected')
             except Exception as exc:
                 self.runtime.failure('ASIO RX',exc)
                 self.end_audio()
-                self.lstate.setText('ASIO · '+str(exc))
+                self.lstate.setText(asio_audio.BACKEND+' · '+str(exc))
                 return
         peak=0
         n=len(self.blocks)
@@ -441,7 +443,23 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['--check-asio']:
         # Diagnostic only: enumerate without opening input/output or persisting settings.
         sys.exit(0 if asio_audio.discover('input') or asio_audio.discover('output') else 2)
+    if asio_audio.MAC:
+        import certifi
+        os.environ.setdefault('SSL_CERT_FILE',certifi.where())
     app = QApplication(sys.argv)
+    if '--smoke-test' in sys.argv:
+        import rtmidi
+        assert rtmidi.API_MACOSX_CORE in rtmidi.get_compiled_api()
+        import sounddevice as sd
+        assert any(a['name']=='Core Audio' for a in sd.query_hostapis())
+        Monitor.auto_connect=lambda self:None
+        window=Monitor()
+        window.show()
+        app.processEvents()
+        if window.asio_btn.text()!='Core Audio':
+            sys.exit(2)
+        window.close()
+        sys.exit(0)
     app.setApplicationVersion(VERSION)
     window = Monitor()
     window.show()

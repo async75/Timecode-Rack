@@ -1,3 +1,4 @@
+certifi; sys_platform == "darwin"
 sounddevice==0.5.6
 numpy==2.4.6
 miniaudio==1.71

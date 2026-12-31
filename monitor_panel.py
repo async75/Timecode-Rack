@@ -1,3 +1,4 @@
+import asio_audio
 from PySide6.QtWidgets import (QFrame,QVBoxLayout,QHBoxLayout,QComboBox,QPlainTextEdit,
     QProgressBar,QSizePolicy,QWidget)
 from PySide6.QtGui import QPainter,QColor,QFont,QIcon,QPixmap,QPen,QShortcut,QKeySequence
@@ -109,10 +110,10 @@ def row(layout,*items):
 
 def build(w):
     from pathlib import Path
-    icon=QIcon(str(Path(__file__).with_name('Timecode-Rack.ico')))
+    icon=QIcon(str(Path(__file__).with_name('Timecode-Rack.png' if asio_audio.MAC else 'Timecode-Rack.ico')))
     w.setWindowIcon(icon)
     w.setObjectName('console')
-    w.setStyleSheet(STYLE)
+    w.setStyleSheet(STYLE.replace('Consolas','Menlo').replace('Microsoft YaHei UI','Helvetica Neue').replace('Segoe UI','Helvetica Neue') if asio_audio.MAC else STYLE)
     w.resize(1040,662)
     root=QVBoxLayout(w)
     root.setContentsMargins(0,0,0,0)
@@ -186,7 +187,7 @@ def build(w):
         refresh.clicked.connect(w.scan if i else w.refresh)
         row(sub,label('LTC 输入' if i else 'MIDI 输入'),None,refresh,button)
         if i:
-            w.asio_btn=QPushButton('ASIO')
+            w.asio_btn=QPushButton(asio_audio.BACKEND)
             w.asio_btn.setCheckable(True)
             w.asio_btn.setStyleSheet('QPushButton:checked{color:#ffbf69;border:1px solid #b7823c}')
             row(sub,(combo,1),w.asio_btn)
