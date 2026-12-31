@@ -4,19 +4,19 @@
 
 Windows x64 · MTC + LTC monitor and generator · 简体中文 / English / 日本語
 
-[Download Windows x64 installer / 下载安装程序 / インストーラー](https://github.com/async75/Timecode-Rack/releases/tag/v0.2.0)
+[Download Windows x64 installer / 下载安装程序 / インストーラー](https://github.com/async75/Timecode-Rack/releases/tag/v0.3.0)
 
-## 0.2.0 · 发送和反馈
+## 0.3.0 · 主计数器与邮件反馈
 
-- **发送** 打开独立时间码发生器。输入 HH:MM:SS:FF，选择帧率和目标端口。MTC 与 LTC 默认关闭，可单发或双发。关闭发送窗口或按 Esc 停发。重新开始会从设置的起点发送，不跟随输入。
+- **发送** 打开独立时间码发生器。输入 HH:MM:SS:FF，选择帧率和目标端口。MTC 与 LTC 默认关闭，可单发或双发。开始发送后自动收起设置窗口，主计数器的 TX 行显示发生器时间，RX 行继续监看输入。点击主界面的「停止发送」恢复最新输入。全屏时先按 Esc 返回。重新开始会从设置的起点发送，不跟随输入。
 - **MTC** 启动时发送全帧定位，随后连续发送四分之一帧。支持 24、25、29.97 DF、30。合法的 29.97 DF 起点示例为 00:01:00:02。
 - **LTC** 支持上述四种帧率以及 23.976、29.97 NDF。48 kHz 立体声设备选左或右声道，另一声道写入静音。默认 −24 dBFS，范围 −48 至 −6 dBFS。只接专用线路，不要送到耳机、音箱或演出扩声总线。
 - **双路发送** 以音频回调为时间参考。MIDI 调度、声卡缓冲和设备延迟可能导致两路实际到达时间不同。未进行硬件同步或延迟补偿，演出前请实测。
-- **错误反馈** 编辑报告并复制，再打开 GitHub Issues，粘贴并确认后提交。报告默认只包含版本、系统及收发状态，无设备名、原始日志或音频。提交后公开可见。
+- **错误反馈** 请填写回复邮箱和问题描述，点击「发送邮件」。回复邮箱与可见的报告经 CueAxis HTTPS 转发服务发往 cueaxis@163.com，不公开提交。默认不含设备名、日志或音频。请勿填写密码。等待回执期间不要退出程序。若服务离线，可复制报告自行发送。
 
-**Send** starts an independent generator. Select outputs and a start position, then press Start. Use a dedicated line for LTC. Never route it to speakers or headphones. Closing the sender stops output. **Report bug** prepares an editable report. Paste it into GitHub Issues and review it before posting publicly.
+**Send** starts an independent generator. Select outputs and a start position, then press Start. Use a dedicated line for LTC. Never route it to speakers or headphones. TX shows generated time on the main counters. Stop TX restores RX. **Report bug** prepares an editable report. Enter your reply address and click Send email to forward it to cueaxis@163.com through the CueAxis relay. No public issue is created.
 
-**送信** で開始位置と出力先を選択し、送信開始を押します。LTC は専用回線に接続し、スピーカーやヘッドホンに送らないでください。送信画面を閉じると停止します。**不具合報告** では内容を編集・コピーし、GitHub Issues で公開前に確認できます。
+**送信** で開始位置と出力先を選択し、送信開始を押します。LTC は専用回線に接続し、スピーカーやヘッドホンに送らないでください。メインカウンターの TX は送信値です。送信停止で RX に戻ります。**不具合報告** では返信先と報告内容を確認し、メール送信を押してください。CueAxis 経由で cueaxis@163.com に送信されます。
 
 ## 版本规则
 
@@ -52,6 +52,7 @@ Windows x64, Python 3.13. Use a fresh virtual environment.
     python check_languages.py
     python test_stability.py
     python test_output.py
+    python test_feedback.py
     python make_icon.py
     python -m PyInstaller --noconfirm Timecode-Rack.spec
     ISCC.exe setup.iss

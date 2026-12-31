@@ -73,6 +73,9 @@ with patch('tc_send.rtmidi.MidiOut',Port), patch('tc_send.audio.PlaybackDevice',
     with patch.object(QMessageBox,'question',return_value=QMessageBox.Yes):
         d.begin()
         e=d.engine
+        assert not d.isVisible() and w.isVisible()
+        assert [stack.currentIndex() for stack in w.counter_stacks]==[1,1]
+        initial=w.tx_clocks[0].text()
         port=e.port
         dev=e.device
         for _ in range(25):
@@ -80,31 +83,53 @@ with patch('tc_send.rtmidi.MidiOut',Port), patch('tc_send.audio.PlaybackDevice',
             dev.stream.send(480)
             app.processEvents()
         assert len(port.data)>15 and port.data[0]==e.tc.full()
+        assert initial!=w.tx_clocks[0].text()==w.tx_clocks[1].text()
+        w.show_mtc(time.monotonic(),12,34,56,1,'24',1)
+        assert w.counter_stacks[0].currentWidget().text().startswith('01:00:')
+        w.focus_btn.click()
+        assert w.tx_clocks[0].isVisible() and w.tx_clocks[1].isVisible()
+        w.focus_btn.click()
         for index in (1,2,0):
             w.languages.setCurrentIndex(index)
             assert d.engine is e
         d.reject()
         assert not d.engine and port.closed and dev.closed and not e.worker.is_alive()
+        assert [s.currentIndex() for s in w.counter_stacks]==[0,0]
+        assert w.counter_stacks[0].currentWidget().text().startswith('12:34:56:01')
+        d.midi.setCurrentIndex(0)
+        d.begin()
+        assert [s.currentIndex() for s in w.counter_stacks]==[0,1]
+        w.tx_btn.click()
+        assert d.engine is None
+        d.midi.setCurrentIndex(1)
         d.audio.setCurrentIndex(0)
         for i in range(5):
             ui.output(w)
             d.begin()
             time.sleep(.04)
+            assert [s.currentIndex() for s in w.counter_stacks]==[1,0]
             assert d.engine.port.data[0][0]==240
             ui.output(w)
             assert not d.engine
-        def preview():
-            modal=app.activeModalWidget()
-            data.append(modal.findChild(QPlainTextEdit).toPlainText())
-            modal.reject()
-        data=[]
-        with patch.object(ui.QDesktopServices,'openUrl') as opened:
+        with patch.object(ui,'deliver',return_value='sent') as send:
             for index in (0,1,2):
                 w.languages.setCurrentIndex(index)
-                QTimer.singleShot(1,preview)
                 ui.feedback(w)
-            assert len(data)==3 and all('Test port' not in x and ui.VERSION in x for x in data)
-            assert not opened.called
+                dialog=w.report_dialog
+                assert dialog.lang==index and 'Test port' not in dialog.text.toPlainText()
+                dialog.submit()
+                assert not dialog.worker
+                dialog.reply.setText('example@example.org')
+                dialog.submit()
+                assert not dialog.worker
+                dialog.text.appendPlainText('测试 & テスト')
+                dialog.submit()
+                dialog.submit()
+                dialog.worker.join(1)
+                dialog.check()
+                assert dialog.result=='sent' and send.call_count==index+1
+                assert send.call_args.args[0]['description'].endswith('测试 & テスト')
+                dialog.reject()
         d.begin()
         w.close()
         assert not d.engine

@@ -1,12 +1,12 @@
 import platform
-from PySide6.QtCore import Qt,QTimer,QUrl
-from PySide6.QtGui import QDesktopServices
+import threading
+from PySide6.QtCore import Qt,QTimer
+from report_mail import RECIPIENT, payload, deliver
 from PySide6.QtWidgets import (QApplication,QDialog,QLabel,QPushButton,QVBoxLayout,
     QHBoxLayout,QFormLayout,QLineEdit,QSpinBox,QPlainTextEdit,QMessageBox)
 from tc_send import Sender,Timeline,RATES,MTC,audio,rtmidi
 
-VERSION='0.2.0'
-ISSUES='https://github.com/async75/Timecode-Rack/issues/new'
+VERSION='0.3.0'
 STYLE="""
 QDialog{background:#242526}
 QLineEdit,QSpinBox{background:#111314;color:#ffc16b;padding:5px;border:1px solid #494a48}
@@ -92,9 +92,9 @@ class Output(QDialog):
         self.refresh.setText(t('刷新输出','Refresh outputs','出力を更新'))
         self.go.setText(t('开始发送','Start','送信開始'))
         self.stop.setText(t('停止发送','Stop','送信停止'))
-        self.note.setText(t('独立发生器，不跟随输入。LTC 只接专用线路，请勿接入音箱或耳机。关闭本窗口将停止发送。',
-            'Free-running generator. Route LTC only to a dedicated line, never to speakers or headphones. Closing this window stops output.',
-            '入力には追従しません。LTC は専用回線に接続し、スピーカーやヘッドホンには送らないでください。閉じると送信を停止します。'))
+        self.note.setText(t('独立发生器，不跟随输入。LTC 只接专用线路，请勿接入音箱或耳机。开始后返回主计数器，点击「停止发送」结束。',
+            'Free-running generator. Route LTC only to a dedicated line, never to speakers or headphones. The main counters show output. Click Stop TX to finish.',
+            '入力には追従しません。LTC は専用回線に接続し、スピーカーやヘッドホンには送らないでください。送信開始後はメインカウンターで確認し、送信停止を押してください。'))
         self.owner.tx_btn.setText('停止发送' if self.engine else '发送')
         self.owner.tx_btn.setStyleSheet('color:#ffbf69;border:1px solid #b7823c' if self.engine else '')
         self.owner.setWindowTitle('Timecode Rack '+VERSION+'  |  MTC + LTC'+('  |  TX ON' if self.engine else ''))
@@ -148,7 +148,10 @@ class Output(QDialog):
         self.stop.setFocus()
         self.translate()
         self.owner.append_log('TX  ▶  '+('MTC ' if mi>=0 else '')+('LTC ' if ai>=0 else '')+self.start.text()+'  '+rate)
-        self.timer.start(20)
+        self.hide()
+        self.owner.raise_()
+        self.owner.activateWindow()
+        self.timer.start(15)
         self.update_time()
 
     def failure(self,exc):
@@ -161,7 +164,9 @@ class Output(QDialog):
         try:
             if e.error:raise RuntimeError(e.error)
             value=e.tc.at(int(e.position()*e.tc.fps))
-            self.clock.setText('%02d:%02d:%02d:%02d'%value)
+            code='%02d:%02d:%02d:%02d'%value
+            if code!=self.clock.text():self.clock.setText(code)
+            self.owner.show_output(code,e.tc.rate,e.port is not None,e.device is not None)
         except Exception as exc:
             self.end()
             self.failure(exc)
@@ -172,6 +177,7 @@ class Output(QDialog):
         self.engine.close()
         if self.engine.error:self.owner.append_log('TX  !  '+self.engine.error)
         self.engine=None
+        self.owner.show_output()
         self.owner.append_log('TX  ■')
         for widget in self.fields+[self.go,self.refresh]:widget.setEnabled(True)
         self.stop.setEnabled(False)
@@ -198,37 +204,105 @@ def output(owner):
     win.activateWindow()
 
 
+class Feedback(QDialog):
+    def __init__(self,owner):
+        super().__init__(owner)
+        self.setStyleSheet(STYLE)
+        self.resize(570,440)
+        self.lang=owner.language
+        self.worker=None
+        self.result=None
+        t=self.local
+        self.setWindowTitle(t('错误反馈','Report a bug','不具合報告'))
+        layout=QVBoxLayout(self)
+        warning=QLabel(t('点击发送后，回复邮箱和下方报告将通过 CueAxis 转发到 ',
+            'Send forwards your reply address and the report below via CueAxis to ',
+            '送信すると返信先と下記の内容が CueAxis 経由で次の宛先に届きます。')+RECIPIENT+
+            t('。请勿填写密码等敏感信息。','. Do not include passwords or secrets.','。パスワード等は入力しないでください。'))
+        warning.setWordWrap(True)
+        warning.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        layout.addWidget(warning)
+        self.reply=QLineEdit()
+        self.reply.setPlaceholderText(t('你的回复邮箱（必填）','Your email for replies (required)','返信先メールアドレス（必須）'))
+        layout.addWidget(self.reply)
+        self.text=QPlainTextEdit()
+        tx=getattr(getattr(owner,'tx_window',None),'engine',None)
+        info=[f'Timecode Rack {VERSION} / {platform.system()} {platform.release()}',
+              f'MTC RX: {owner.midi is not None} | LTC RX: {owner.dev is not None} | TX: {bool(tx)}']
+        info+=['',t('问题描述','Problem','現象'),'',t('复现步骤','Steps to reproduce','再現手順'),'',t('预期结果','Expected result','期待する結果'),'',t('实际结果 / 错误提示','Actual result / error','実際の結果 / エラー'),'']
+        self.template='\n'.join(info)
+        self.text.setPlainText(self.template)
+        layout.addWidget(self.text)
+        self.status=QLabel()
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+        line=QHBoxLayout()
+        layout.addLayout(line)
+        self.copy_btn=button(t('复制报告','Copy report','コピー'),self.copy)
+        self.send_btn=button(t('发送邮件','Send email','メール送信'),self.submit)
+        line.addWidget(self.copy_btn)
+        line.addStretch()
+        line.addWidget(self.send_btn)
+        line.addWidget(button(t('关闭','Close','閉じる'),self.reject))
+        self.timer=QTimer(self)
+        self.timer.timeout.connect(self.check)
+
+    def local(self,*args):
+        return args[self.lang]
+
+    def copy(self):
+        QApplication.clipboard().setText(self.text.toPlainText())
+        self.copy_btn.setText(self.local('已复制','Copied','コピー済み'))
+
+    def submit(self):
+        if self.worker or not self.send_btn.isEnabled():return
+        t=self.local
+        report=self.text.toPlainText()
+        try:
+            data=payload(self.reply.text(),report,VERSION)
+        except ValueError as exc:
+            self.status.setText(t('请填写有效的回复邮箱。','Enter a valid email address.','有効なメールアドレスを入力してください。') if str(exc)=='reply' else
+                t('报告长度应为 1～4000 字。','Use 1–4000 characters.','1～4000 文字で入力してください。'))
+            return
+        if report.strip()==self.template.strip():
+            self.status.setText(t('请先填写问题描述。','Please describe the problem.','現象を入力してください。'))
+            return
+        self.send_btn.setEnabled(False)
+        self.reply.setReadOnly(True)
+        self.text.setReadOnly(True)
+        self.status.setText(t('发送中…','Sending…','送信中…'))
+        self.result=None
+        def run():
+            try:self.result=deliver(data)
+            except Exception:self.result='unknown'
+        self.worker=threading.Thread(target=run,daemon=True)
+        self.worker.start()
+        self.timer.start(150)
+
+    def check(self):
+        if not self.worker or self.worker.is_alive():return
+        self.timer.stop()
+        self.worker=None
+        t=self.local
+        messages={
+            'sent':t('邮件服务器已接收，谢谢反馈。','Mail server accepted your report. Thank you.','メールサーバーが受け付けました。'),
+            'unknown':t('未能确认投递，请勿重复发送。','Delivery unconfirmed. Please do not resend.','送信結果は不明です。再送しないでください。'),
+            'limited':t('请求过于频繁，请稍后再试。','Rate limit reached. Try later.','時間をおいて再試行してください。'),
+            'failed':t('发送失败。可复制报告发至 ','Delivery failed. Copy the report and email it to ','送信失敗。コピーして次の宛先に送信してください。')+RECIPIENT}
+        self.status.setText(messages[self.result])
+        if self.result in ('failed','limited'):
+            self.reply.setReadOnly(False)
+            self.text.setReadOnly(False)
+            self.send_btn.setEnabled(True)
+
+
 def feedback(owner):
-    t=lambda *a:a[owner.language]
-    dialog=QDialog(owner)
-    dialog.setStyleSheet(STYLE)
-    dialog.setWindowTitle(t('错误反馈','Report a bug','不具合報告'))
-    dialog.resize(560,390)
-    layout=QVBoxLayout(dialog)
-    warning=QLabel(t('报告只保存在此窗口。复制后可粘贴到 GitHub，提交后内容将公开。请先删除隐私信息。',
-        'Copy the report and paste it into GitHub. Submitted issues are public. Remove private details first.',
-        'レポートをコピーし GitHub に貼り付けてください。投稿内容は公開されます。個人情報を削除してください。'))
-    warning.setWordWrap(True)
-    layout.addWidget(warning)
-    text=QPlainTextEdit()
-    tx=getattr(getattr(owner,'tx_window',None),'engine',None)
-    info=[f'Timecode Rack {VERSION} / {platform.system()} {platform.release()}',
-          f'MTC RX: {owner.midi is not None} | LTC RX: {owner.dev is not None} | TX: {bool(tx)}']
-    info+=['',t('问题描述','Problem','現象'),'',t('复现步骤','Steps to reproduce','再現手順'),'',t('预期结果','Expected result','期待する結果'),'',t('实际结果 / 错误提示','Actual result / error','実際の結果 / エラー'),'']
-    text.setPlainText('\n'.join(info))
-    layout.addWidget(text)
-    line=QHBoxLayout()
-    layout.addLayout(line)
-    def copy():
-        QApplication.clipboard().setText(text.toPlainText())
-        copy_btn.setText(t('已复制','Copied','コピー済み'))
-    def open_page():
-        if not QDesktopServices.openUrl(QUrl(ISSUES)):
-            QMessageBox.information(dialog,'GitHub',ISSUES)
-    copy_btn=button(t('复制报告','Copy report','コピー'),copy)
-    line.addWidget(copy_btn)
-    line.addWidget(button(t('打开 GitHub 反馈页','Open GitHub Issues','GitHub を開く'),open_page))
-    line.addStretch()
-    line.addWidget(button(t('关闭','Close','閉じる'),dialog.reject))
-    dialog.exec()
+    old=getattr(owner,'report_dialog',None)
+    if old is None or (not old.isVisible() and not old.worker and old.result in (None,'sent','unknown')):
+        if old:old.deleteLater()
+        owner.report_dialog=Feedback(owner)
+    dialog=owner.report_dialog
+    dialog.showNormal()
+    dialog.raise_()
+    dialog.activateWindow()
 

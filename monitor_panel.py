@@ -143,6 +143,9 @@ def build(w):
     w.level=label('输入峰值    −∞ dBFS')
     colors=['#abd799']*2
     w.clock,w.lclock=map(Display,colors)
+    from PySide6.QtWidgets import QStackedWidget
+    w.counter_stacks=[]
+    w.tx_clocks=[]
     badges=[]
     rates=[]
     controls=[]
@@ -164,7 +167,14 @@ def build(w):
         rate=label('— FPS','meta')
         rates.append(rate)
         row(body,label(name,'name'),badge,None,rate)
-        body.addWidget(clock,1)
+        stack=QStackedWidget()
+        stack.addWidget(clock)
+        tx=Display(colors[i])
+        tx.setEnabled(True)
+        stack.addWidget(tx)
+        w.counter_stacks.append(stack)
+        w.tx_clocks.append(tx)
+        body.addWidget(stack,1)
         section=QWidget()
         section.setFixedWidth(390)
         controls.append(section)
@@ -231,12 +241,25 @@ def build(w):
         for i,(badge,clock,running,stamp,color) in enumerate(zip(badges,(w.clock,w.lclock),(w.midi is not None,w.dev is not None),(w.good,getattr(w,'stamp',None)),colors)):
             state='已停止' if not running else '接收中' if clock.isEnabled() else '信号中断' if stamp else '等待信号'
             if not i and running and w.rate_conflict:state='帧率冲突'
+            transmitting=w.counter_stacks[i].currentIndex()==1
+            if transmitting:
+                clock=w.tx_clocks[i]
+                state='TX  ·  发送中'
+            else:
+                state='RX  ·  '+state
             fps=clock.text().partition('   ')[2] or '—'
             if rates[i].text()!=fps+' FPS':rates[i].setText(fps+' FPS')
             if badge.source=='●  '+state:continue
             badge.setText('●  '+state)
-            ink=color if state=='接收中' else '#ffbf69' if running else '#a0afc2'
+            ink='#ffbf69' if transmitting else color if state.endswith('接收中') else '#ffbf69' if running else '#a0afc2'
             badge.setStyleSheet('background:transparent;color:'+ink)
+    def show_output(code=None,rate=None,mtc=False,ltc=False):
+        for i,active in enumerate((mtc,ltc)):
+            if active:
+                w.tx_clocks[i].setText(code+'   '+rate)
+            w.counter_stacks[i].setCurrentIndex(int(active))
+        indicators()
+    w.show_output=show_output
     w.indicators=QTimer(w)
     w.indicators.timeout.connect(indicators)
     w.indicators.start(120)

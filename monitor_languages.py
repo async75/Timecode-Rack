@@ -4,6 +4,7 @@ from PySide6 import QtWidgets as QtW
 LANGS = ('简体中文','English','日本語')
 DATA = """错误反馈|Report bug|不具合報告
 停止发送|Stop TX|送信停止
+发送中|Sending|送信中
 发送|Send|送信
 大屏模式|Full screen|全画面
 退出大屏|Exit full screen|全画面を終了
