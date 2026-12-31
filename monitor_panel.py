@@ -2,6 +2,7 @@ from PySide6.QtWidgets import (QFrame,QVBoxLayout,QHBoxLayout,QComboBox,QPlainTe
     QProgressBar,QSizePolicy,QWidget)
 from PySide6.QtGui import QPainter,QColor,QFont,QIcon,QPixmap,QPen,QShortcut,QKeySequence
 from PySide6.QtCore import Qt,QTimer,QSize,QRectF
+from rack_dialogs import output, feedback, VERSION
 from monitor_languages import QLabel,QPushButton,LANGS
 
 STYLE="""
@@ -193,13 +194,17 @@ def build(w):
     from PySide6.QtWidgets import QLabel as IconLabel
     mark=IconLabel()
     mark.setPixmap(icon.pixmap(24,24))
-    mark.setToolTip('Timecode Rack 0.1.0-beta.2')
+    mark.setToolTip('Timecode Rack '+VERSION)
     bar.addWidget(mark)
     clear=QPushButton('清空记录')
     clear.clicked.connect(w.clear)
     export=QPushButton('导出 CSV')
     export.clicked.connect(w.save)
-    for item in [label('事件日志'),clear,export,None,w.focus_btn,w.languages]:
+    w.tx_btn=QPushButton('发送')
+    w.tx_btn.clicked.connect(lambda:output(w))
+    report=QPushButton('错误反馈')
+    report.clicked.connect(lambda:feedback(w))
+    for item in [label('事件日志'),clear,export,None,w.tx_btn,report,w.focus_btn,w.languages]:
         if item is None:bar.addStretch()
         else:bar.addWidget(item)
     w.log=QPlainTextEdit()

@@ -17,6 +17,7 @@ from tc_reader_audio import Decoder, valid, np
 from PySide6.QtCore import Qt, QSettings
 from PySide6.QtWidgets import QProgressBar
 
+from rack_dialogs import VERSION
 from monitor_languages import QLabel, QPushButton, translate, LANGS
 
 class Monitor(QWidget):
@@ -25,6 +26,7 @@ class Monitor(QWidget):
 
     def switch_language(self,index):
         self.language=index
+        if hasattr(self,'tx_window'):self.tx_window.translate()
         self.settings.setValue('language',LANGS[index])
         for cls in (QLabel,QPushButton):
             for widget in self.findChildren(cls):
@@ -44,7 +46,7 @@ class Monitor(QWidget):
         super().__init__()
         self.language=0
         self.history=deque(maxlen=1500)
-        self.setWindowTitle('Timecode Rack  |  MTC + LTC')
+        self.setWindowTitle('Timecode Rack '+VERSION+'  |  MTC + LTC')
         self.resize(1120, 748)
         self.midi = None
         self.events = deque(maxlen=4096)
@@ -259,6 +261,7 @@ class Monitor(QWidget):
                 QMessageBox.warning(self, self.local('保存失败'), self.local(str(exc)))
 
     def closeEvent(self, event):
+        if hasattr(self,'tx_window'):self.tx_window.close()
         self.end_audio()
         self.stop()
         event.accept()
@@ -388,7 +391,7 @@ if __name__ == '__main__':
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("async75.TimecodeRack")
     app = QApplication(sys.argv)
-    app.setApplicationVersion("0.1.0-beta.2")
+    app.setApplicationVersion(VERSION)
     window = Monitor()
     window.show()
     sys.exit(app.exec())

@@ -2,9 +2,25 @@
 
 # Timecode Rack
 
-Windows x64 · MTC + LTC monitor · 简体中文 / English / 日本語
+Windows x64 · MTC + LTC monitor and generator · 简体中文 / English / 日本語
 
-[Download Windows x64 installer / 下载安装程序 / インストーラー](https://github.com/async75/Timecode-Rack/releases/tag/v0.1.0-beta.2)
+[Download Windows x64 installer / 下载安装程序 / インストーラー](https://github.com/async75/Timecode-Rack/releases/tag/v0.2.0)
+
+## 0.2.0 · 发送和反馈
+
+- **发送** 打开独立时间码发生器。输入 HH:MM:SS:FF，选择帧率和目标端口。MTC 与 LTC 默认关闭，可单发或双发。关闭发送窗口或按 Esc 停发。重新开始会从设置的起点发送，不跟随输入。
+- **MTC** 启动时发送全帧定位，随后连续发送四分之一帧。支持 24、25、29.97 DF、30。合法的 29.97 DF 起点示例为 00:01:00:02。
+- **LTC** 支持上述四种帧率以及 23.976、29.97 NDF。48 kHz 立体声设备选左或右声道，另一声道写入静音。默认 −24 dBFS，范围 −48 至 −6 dBFS。只接专用线路，不要送到耳机、音箱或演出扩声总线。
+- **双路发送** 以音频回调为时间参考。MIDI 调度、声卡缓冲和设备延迟可能导致两路实际到达时间不同。未进行硬件同步或延迟补偿，演出前请实测。
+- **错误反馈** 编辑报告并复制，再打开 GitHub Issues，粘贴并确认后提交。报告默认只包含版本、系统及收发状态，无设备名、原始日志或音频。提交后公开可见。
+
+**Send** starts an independent generator. Select outputs and a start position, then press Start. Use a dedicated line for LTC. Never route it to speakers or headphones. Closing the sender stops output. **Report bug** prepares an editable report. Paste it into GitHub Issues and review it before posting publicly.
+
+**送信** で開始位置と出力先を選択し、送信開始を押します。LTC は専用回線に接続し、スピーカーやヘッドホンに送らないでください。送信画面を閉じると停止します。**不具合報告** では内容を編集・コピーし、GitHub Issues で公開前に確認できます。
+
+## 版本规则
+
+修复 bug 时补丁号加 1，例如 0.2.0 → 0.2.1。新增功能时次版本号加 1 并将补丁号归零，例如 0.2.1 → 0.3.0。同一版本同时包含功能和修复时按新增功能计。预发布状态由 GitHub 标记。
 
 ## 快速开始
 
@@ -35,6 +51,7 @@ Windows x64, Python 3.13. Use a fresh virtual environment.
     python monitor_check.py
     python check_languages.py
     python test_stability.py
+    python test_output.py
     python make_icon.py
     python -m PyInstaller --noconfirm Timecode-Rack.spec
     ISCC.exe setup.iss

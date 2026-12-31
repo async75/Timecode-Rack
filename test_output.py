@@ -1,0 +1,112 @@
+"""Software-only output tests. Never open a real output or post an issue."""
+import time
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+import numpy as np
+import mtc_monitor as mod
+import rack_dialogs as ui
+from tc_send import Timeline,Wave,Sender,MTC,RATES
+from tc_reader_audio import Decoder
+from PySide6.QtCore import QSettings,QTimer
+from PySide6.QtWidgets import QApplication,QMessageBox,QPlainTextEdit
+
+assert Timeline('00:00:59:29','29.97 DF').at(1)==(0,1,0,2)
+assert Timeline('00:09:59:29','29.97 DF').at(1)==(0,10,0,0)
+assert Timeline('23:59:59:29','29.97 DF').at(1)==(0,0,0,0)
+assert Timeline('00:00:00:00','29.97 DF').at(2589408)==(0,0,0,0)
+for bad in ('00:01:00:00','00:01:00:01','24:00:00:00','00:00:00:30','::'):
+    try: Timeline(bad,'29.97 DF')
+    except ValueError: pass
+    else: raise AssertionError(bad)
+for rate in RATES:
+    tc=Timeline('23:59:58:00',rate)
+    for ch in (0,1):
+        wave=Wave(tc,ch,-24)
+        dec=Decoder(rate)
+        found=[]
+        for n in [1,127,512,479,1024]*120:
+            x=wave.render(n)
+            assert not x[:,1-ch].any()
+            assert abs(np.max(abs(x[:,ch]))-10**(-24/20))<1e-6
+            found.extend(dec.feed(x[:,ch]))
+        assert len(found)==int(wave.pos*tc.fps/48000)-1,(rate,len(found))
+        assert all(v[:4]==tc.at(i+1) and v[4]==rate and v[5]==1 for i,v in enumerate(found))
+    print(rate,'LTC loopback OK')
+
+class Port:
+    def __init__(self): self.data=[]
+    def get_ports(self):return ['Test port']
+    def open_port(self,index):assert index==0
+    def send_message(self,msg):self.data.append(msg)
+    def close_port(self):self.closed=True
+class Device:
+    def __init__(self,**kw):assert kw['device_id']=='fake'
+    def start(self,stream):
+        self.stream=stream
+        assert len(stream.send(480))==3840
+    def close(self):self.closed=True
+
+app=QApplication([])
+tmp=TemporaryDirectory()
+mod.QSettings=lambda *args:QSettings(tmp.name+'/prefs.ini',QSettings.Format.IniFormat)
+mod.Monitor.auto_connect=lambda self:None
+w=mod.Monitor()
+w.show()
+app.processEvents()
+for rate in MTC:
+    tc=Timeline('17:59:59:00',rate)
+    w.rate_samples.clear()
+    w.receive(0,tc.full())
+    for tick in range(400):
+        w.receive(tick/(4*tc.fps),tc.quarter(tick))
+        if tick%8==7:assert w.clock.text().startswith('%02d:%02d:%02d:%02d'%tc.at(tick//8*2))
+    print(rate,'MTC loopback OK')
+with patch('tc_send.rtmidi.MidiOut',Port), patch('tc_send.audio.PlaybackDevice',Device), patch('tc_send.audio.Devices.get_playbacks',return_value=[{'id':'fake','name':'Test output'}]):
+    ui.output(w)
+    d=w.tx_window
+    assert not d.engine and not d.audio.currentIndex() and not d.midi.currentIndex()
+    d.midi.setCurrentIndex(1)
+    d.audio.setCurrentIndex(1)
+    with patch.object(QMessageBox,'question',return_value=QMessageBox.No):
+        d.begin()
+        assert not d.engine
+    with patch.object(QMessageBox,'question',return_value=QMessageBox.Yes):
+        d.begin()
+        e=d.engine
+        port=e.port
+        dev=e.device
+        for _ in range(25):
+            time.sleep(.01)
+            dev.stream.send(480)
+            app.processEvents()
+        assert len(port.data)>15 and port.data[0]==e.tc.full()
+        for index in (1,2,0):
+            w.languages.setCurrentIndex(index)
+            assert d.engine is e
+        d.reject()
+        assert not d.engine and port.closed and dev.closed and not e.worker.is_alive()
+        d.audio.setCurrentIndex(0)
+        for i in range(5):
+            ui.output(w)
+            d.begin()
+            time.sleep(.04)
+            assert d.engine.port.data[0][0]==240
+            ui.output(w)
+            assert not d.engine
+        def preview():
+            modal=app.activeModalWidget()
+            data.append(modal.findChild(QPlainTextEdit).toPlainText())
+            modal.reject()
+        data=[]
+        with patch.object(ui.QDesktopServices,'openUrl') as opened:
+            for index in (0,1,2):
+                w.languages.setCurrentIndex(index)
+                QTimer.singleShot(1,preview)
+                ui.feedback(w)
+            assert len(data)==3 and all('Test port' not in x and ui.VERSION in x for x in data)
+            assert not opened.called
+        d.begin()
+        w.close()
+        assert not d.engine
+print('Dual output, stop, language and feedback OK')
+

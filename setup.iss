@@ -1,10 +1,10 @@
-﻿#ifndef Payload
+#ifndef Payload
 #define Payload "dist\Timecode-Rack"
 #endif
 [Setup]
 AppId=async75.TimecodeRack
 AppName=Timecode Rack
-AppVersion=0.1.0-beta.2
+AppVersion=0.2.0
 AppPublisher=async75
 AppPublisherURL=https://github.com/async75/Timecode-Rack
 AppSupportURL=https://github.com/async75/Timecode-Rack/issues
@@ -17,8 +17,8 @@ DisableWelcomePage=no
 WizardStyle=modern
 SetupIconFile=Timecode-Rack.ico
 UninstallDisplayIcon={app}\Timecode-Rack.exe
-OutputBaseFilename=Timecode-Rack-0.1.0-beta.2-Setup-x64
-VersionInfoVersion=0.1.0.2
+OutputBaseFilename=Timecode-Rack-0.2.0-Setup-x64
+VersionInfoVersion=0.2.0.0
 Compression=lzma2/normal
 SolidCompression=yes
 CloseApplications=no
