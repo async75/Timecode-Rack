@@ -1,0 +1,55 @@
+name: Attach macOS builds to v0.5.0
+on:
+  push:
+    branches: [publish-mac-050]
+    paths: [.github/workflows/publish-mac.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'async75/Timecode-Rack' && github.event.before == '189222266614aa01dceb562a1d061fadd018f218'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Verify both archives and publish without replacing existing files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: async75/Timecode-Rack
+        run: |
+          set -euo pipefail
+          fetch() {
+            local f="Timecode-Rack-0.5.0-macOS-$1.dmg"
+            gh api "repos/$GH_REPO/actions/artifacts/$2/zip" > "$1.zip"
+            echo "$3  $1.zip" | sha256sum -c -
+            unzip "$1.zip" "$f" "$f.sha256"
+            sha256sum -c "$f.sha256"
+            sha256sum "$f" >> SHA256SUMS-macOS.txt
+          }
+          fetch arm64 18327520752 6f2745490fffa36203a1bebaa83bda1b9a325ab30c6c04d05e7f4ae3d4ab3700
+          fetch x86_64 18326714243 e3af54ae581872e5636d96464b23ec1368b69136027bfb7688b60889be013571
+          gh release view v0.5.0 --json body -q .body > notes.md
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('notes.md')
+          s=p.read_text()
+          base='https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/'
+          assert 'Timecode-Rack-0.5.0-Setup-x64.exe' in s and '.dmg' not in s
+          s=s.replace('Windows x64 · MTC / LTC · ASIO','Windows · macOS · MTC / LTC · ASIO / Core Audio')
+          a,b=s.index('[**下载'),s.index('![Timecode Rack')
+          links=[('Windows x64','Timecode-Rack-0.5.0-Setup-x64.exe'),('Mac · Apple Silicon','Timecode-Rack-0.5.0-macOS-arm64.dmg'),('Mac · Intel','Timecode-Rack-0.5.0-macOS-x86_64.dmg'),('Mac SHA-256','SHA256SUMS-macOS.txt')]
+          block='### 下载 · Download · ダウンロード\n\n'+'　|　'.join(f'[{t}]({base}{f})' for t,f in links)
+          block+='''
+          
+          **macOS** · Core MIDI / Core Audio  
+          打开 DMG，将应用拖入「应用程序」。Mac 版未经 Apple 公证，首次启动可能受限。  
+          Open the DMG and drag the app to Applications. Apple has not notarized these builds, so macOS may block launch.  
+          DMG を開き、アプリを「アプリケーション」にドラッグしてください。Apple の公証を受けていないため、起動が制限される場合があります。
+
+          [使用指南 · User guide · 使い方](https://github.com/async75/Timecode-Rack#readme) · [macOS source](https://github.com/async75/Timecode-Rack/tree/67db76aa22f1c4b47d188b9b14af5a256d9ae166)
+
+          '''
+          p.write_text(s[:a]+block+s[b:])
+          PY
+          gh release upload v0.5.0 Timecode-Rack-0.5.0-macOS-*.dmg SHA256SUMS-macOS.txt
+          gh release edit v0.5.0 --title "Timecode Rack v0.5.0 · Windows & macOS" --notes-file notes.md
