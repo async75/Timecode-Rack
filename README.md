@@ -2,16 +2,18 @@
 
 <h1 align="center">Timecode Rack</h1>
 
-<p align="center">Windows x64 · MIDI Time Code · Linear Timecode · ASIO</p>
+<p align="center">Windows · macOS · MIDI Time Code · Linear Timecode</p>
 
 <p align="center">
   <a href="#zh">简体中文</a> · <a href="#en">English</a> · <a href="#ja">日本語</a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/Timecode-Rack-0.5.0-Setup-x64.exe"><strong>下载 · Download · ダウンロード　Windows x64　v0.5.0</strong></a><br>
-  <a href="https://github.com/async75/Timecode-Rack/releases/tag/v0.5.0">发行说明 · Release notes · リリースノート</a>
-  &nbsp;·&nbsp; <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/SHA256SUMS.txt">SHA-256</a>
+  <strong>下载 · Download · ダウンロード　v0.5.0</strong><br>
+  <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/Timecode-Rack-0.5.0-Setup-x64.exe">Windows x64</a>　·　<a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/Timecode-Rack-0.5.0-macOS-arm64.dmg">Mac · Apple Silicon</a>　·　<a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/Timecode-Rack-0.5.0-macOS-x86_64.dmg">Mac · Intel</a><br>
+  <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/SHA256SUMS.txt">Windows SHA-256</a>　·　<a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/SHA256SUMS-macOS.txt">macOS SHA-256</a>
+  · <a href="https://github.com/async75/Timecode-Rack/releases/tag/v0.5.0">发行说明 · Release notes · リリースノート</a>
+  · <a href="https://github.com/async75/Timecode-Rack/tree/67db76aa22f1c4b47d188b9b14af5a256d9ae166">macOS source</a>
 </p>
 
 ![Timecode Rack displaying MTC and LTC at 25 fps](monitor.png)
@@ -25,14 +27,15 @@
 
 ### 开始使用
 
-1. 退出旧版，运行 Windows x64 安装程序。无需安装 Python。安装包未签名，可用上方 SHA-256 文件校验。
+1. **Windows**　退出旧版，运行 Windows x64 安装程序。无需安装 Python。安装包未签名，可用上方 SHA-256 文件校验。  
+   **macOS**　打开 DMG，将 Timecode Rack 拖入「应用程序」。Mac 版未经 Apple 公证，系统可能限制启动。接收 LTC 时请允许麦克风访问。点击 Core Audio 可选声卡通道。
 2. **接收**　选择 MIDI 输入端口，点击「开始监听」。选择声卡输入和左右声道，点击「启动 LTC」。超过 400 毫秒未解出有效码，读数变暗并保留最后一帧。
 3. **发送**　点击「发送」，设置起点、帧率和目标端口。TX 行显示发生器时间，RX 行继续显示输入。点击「停止发送」恢复接收显示。发生器独立运行，不跟随输入。
 4. **监看**　按 F11 或双击读数切换全屏，Esc 返回。CSV 可导出最近 20 万条记录。
 
 **LTC 仅接专用线路，请勿接入耳机、音箱或扩声总线。** 自动模式下，23.976 和 29.97 NDF 需手动选择。设备缓冲和 MIDI 调度会影响实际到达时间，演出前请用现场设备验证。
 
-### ASIO 音频接口
+### ASIO 音频接口 (Windows)
 
 安装声卡厂商提供的 64 位 ASIO 驱动。在 LTC 输入旁或发送窗口点击 **ASIO**，选择设备和一个物理通道。采样率与缓冲由驱动管理。更改驱动设置或连接设备后请重启软件。收发共用同一 ASIO 驱动时，请先启动接收，再启动发送，切换到双工时接收可能短暂中断。输出仅接专用线路。
 
@@ -49,14 +52,15 @@ The upper counter reads MTC from a MIDI port. The lower one reads LTC from an au
 
 ### Quick start
 
-1. Close the previous version and run the unsigned x64 installer. Python is bundled. Use the SHA-256 link above to verify the download.
+1. **Windows**　Close the previous version and run the unsigned x64 installer. Python is bundled. Use the SHA-256 link above to verify the download.  
+   **macOS**　Open the DMG and drag Timecode Rack to Applications. These builds are not notarized and macOS may block launch. Allow microphone access for LTC input. Select Core Audio to choose a channel.
 2. **Receive** — Select a MIDI input and click **Start MTC**. Select an audio input and channel, then click **Start LTC**. After 400 ms without a valid code, the last reading dims.
 3. **Send** — Choose a start time, frame rate and outputs. TX shows the independent generator position. RX continues to show incoming timecode. **Stop TX** restores the input displays.
 4. **Monitor** — Press F11 or double-click a counter for full screen. Press Esc to return. Export up to 200,000 recent records as CSV.
 
 **Route LTC to a dedicated line only. Keep it out of speakers, headphones and PA buses.** Select 23.976 and 29.97 NDF manually. Audio buffering and MIDI scheduling affect arrival times. Verify timing on your own hardware before a show.
 
-### ASIO interfaces
+### ASIO interfaces (Windows)
 
 Install the vendor’s 64-bit ASIO driver. Click **ASIO** beside the LTC input or in the output window, then select a device and one physical channel. The driver supplies the sample rate and buffer settings. Restart after changing settings or connecting hardware. For duplex operation, start RX before TX on the same driver. RX may pause briefly when switching to duplex. Use a dedicated output line.
 
@@ -73,14 +77,15 @@ Install the vendor’s 64-bit ASIO driver. Click **ASIO** beside the LTC input o
 
 ### 使い方
 
-1. 旧バージョンを終了し、Windows x64 用インストーラーを実行します。Python の追加インストールは不要です。インストーラーは未署名です。上記の SHA-256 でファイルを検証できます。
+1. **Windows**　旧バージョンを終了し、Windows x64 用インストーラーを実行します。Python の追加インストールは不要です。インストーラーは未署名です。上記の SHA-256 でファイルを検証できます。  
+   **macOS**　DMG を開き、Timecode Rack を「アプリケーション」にドラッグします。Apple の公証を受けていないため、起動できない場合があります。LTC 受信にはマイクへのアクセスを許可し、Core Audio でチャンネルを選択してください。
 2. **受信**　MIDI 入力を選んで「MTC 開始」を押します。音声入力とチャンネルを選び、「LTC 開始」を押します。400 ミリ秒間有効な信号がないと、最後の受信値が暗くなります。
 3. **送信**　開始位置、フレームレート、出力先を設定します。TX は内蔵ジェネレーターの値、RX は受信値です。「送信停止」で受信表示に戻ります。送信は入力に追従しません。
 4. **モニター**　F11 またはカウンターのダブルクリックで全画面に切り替え、Esc で戻ります。直近 20 万件まで CSV に書き出せます。
 
 **LTC は専用回線に接続し、ヘッドホン、スピーカー、PA には送らないでください。** 23.976 と 29.97 NDF は手動で選択します。機器のバッファや MIDI の送信処理によって遅延が生じるため、本番前に実機で確認してください。
 
-### ASIO オーディオ
+### ASIO オーディオ (Windows)
 
 メーカーの 64 ビット ASIO ドライバーをインストールし、LTC 入力の横または送信画面で **ASIO** を押してデバイスと物理チャンネルを 1 つ選択します。サンプルレートとバッファはドライバーの設定に従います。設定変更や接続後はアプリを再起動してください。同時送受信には同じドライバーを使用し、受信から開始してください。送信開始時に受信が一時停止する場合があります。出力は専用回線に接続してください。
 
@@ -95,7 +100,7 @@ Install the vendor’s 64-bit ASIO driver. Click **ASIO** beside the LTC input o
 | 信号 · Signal · 信号 | 帧率 · Frame rates · フレームレート | 接口 · Interface · インターフェース |
 |---|---|---|
 | MTC | 24 / 25 / 29.97 DF / 30 | MIDI Quarter Frame + Full Frame |
-| LTC | 23.976 / 24 / 25 / 29.97 DF / 29.97 NDF / 30 | Windows 48 kHz L/R · ASIO ≥32 kHz CH 1…N · TX −48 to −6 dBFS |
+| LTC | 23.976 / 24 / 25 / 29.97 DF / 29.97 NDF / 30 | Windows 48 kHz L/R · ASIO / Core Audio ≥32 kHz CH 1…N · TX −48 to −6 dBFS |
 
 <details>
 <summary>开发与测试 · Build and test · ビルドとテスト</summary>
