@@ -79,11 +79,20 @@ with patch('tc_send.rtmidi.MidiOut',Port), patch('tc_send.audio.PlaybackDevice',
         initial=w.tx_clocks[0].text()
         port=e.port
         dev=e.device
-        for _ in range(25):
+        # Advance the fake audio clock by elapsed samples, including UI render time.
+        start = time.monotonic()
+        samples = 480
+        while time.monotonic()-start < 1.5:
             time.sleep(.01)
-            dev.stream.send(480)
+            target = max(samples+1, round((time.monotonic()-start)*48000)+480)
+            dev.stream.send(target-samples)
+            samples = target
             app.processEvents()
-        assert len(port.data)>15 and port.data[0]==e.tc.full()
+            if len(port.data)>15 and w.tx_clocks[0].text()!=initial:
+                break
+        assert not e.error, e.error
+        assert len(port.data)>15, len(port.data)
+        assert port.data[0]==e.tc.full(), (port.data[0],e.tc.full())
         assert initial!=w.tx_clocks[0].text()==w.tx_clocks[1].text()
         w.show_mtc(time.monotonic(),12,34,56,1,'24',1)
         assert w.counter_stacks[0].currentWidget().text().startswith('01:00:')
