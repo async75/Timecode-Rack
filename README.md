@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.4.0/Timecode-Rack-0.4.0-Setup-x64.exe"><strong>下载 · Download · ダウンロード　Windows x64　v0.4.0</strong></a><br>
-  <a href="https://github.com/async75/Timecode-Rack/releases/tag/v0.4.0">发行说明 · Release notes · リリースノート</a>
-  &nbsp;·&nbsp; <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.4.0/SHA256SUMS.txt">SHA-256</a>
+  <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/Timecode-Rack-0.5.0-Setup-x64.exe"><strong>下载 · Download · ダウンロード　Windows x64　v0.5.0</strong></a><br>
+  <a href="https://github.com/async75/Timecode-Rack/releases/tag/v0.5.0">发行说明 · Release notes · リリースノート</a>
+  &nbsp;·&nbsp; <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/SHA256SUMS.txt">SHA-256</a>
 </p>
 
 ![Timecode Rack displaying MTC and LTC at 25 fps](monitor.png)
@@ -35,6 +35,10 @@ Timecode Rack 在同一窗口显示 MIDI 时间码（MTC）和音频时间码（
 4. **监看**　按 F11 或双击读数切换全屏，Esc 返回。CSV 可导出最近 20 万条记录。
 
 **LTC 仅接专用线路，请勿接入耳机、音箱或扩声总线。** 自动模式下，23.976 和 29.97 NDF 需手动选择。设备缓冲和 MIDI 调度会影响实际到达时间，演出前请用现场设备验证。
+
+### ASIO 音频接口
+
+安装声卡厂商提供的 64 位 ASIO 驱动。在 LTC 输入旁或发送窗口点击 **ASIO**，选择设备和一个物理通道。采样率与缓冲由驱动管理。更改驱动设置或连接设备后请重启软件。收发共用同一 ASIO 驱动时，请先启动接收，再启动发送，切换到双工时接收可能短暂中断。输出仅接专用线路。
 
 ### 错误反馈
 
@@ -56,6 +60,10 @@ Timecode Rack displays MIDI Time Code (MTC) and Linear Timecode (LTC) in one Win
 
 **Route LTC to a dedicated line only. Keep it out of speakers, headphones and PA buses.** Select 23.976 and 29.97 NDF manually. Audio buffering and MIDI scheduling affect arrival times. Verify timing on your own hardware before a show.
 
+### ASIO interfaces
+
+Install the vendor’s 64-bit ASIO driver. Click **ASIO** beside the LTC input or in the output window, then select a device and one physical channel. The driver supplies the sample rate and buffer settings. Restart after changing settings or connecting hardware. For duplex operation, start RX before TX on the same driver. RX may pause briefly when switching to duplex. Use a dedicated output line.
+
 ### Bug reports
 
 **Report bug** opens an editable report. The optional text attachment is enabled by default. It contains the latest 300 session events, including signal state, frame rate changes, discontinuities and error types. Refresh the preview or uncheck the attachment before sending. Device names, email addresses, local paths, raw MIDI messages and audio are excluded from the attachment.
@@ -76,6 +84,10 @@ Timecode Rack は、MIDI タイムコード（MTC）とリニアタイムコー�
 
 **LTC は専用回線に接続し、ヘッドホン、スピーカー、PA には送らないでください。** 23.976 と 29.97 NDF は手動で選択します。機器のバッファや MIDI の送信処理によって遅延が生じるため、本番前に実機で確認してください。
 
+### ASIO オーディオ
+
+メーカーの 64 ビット ASIO ドライバーをインストールし、LTC 入力の横または送信画面で **ASIO** を押してデバイスと物理チャンネルを 1 つ選択します。サンプルレートとバッファはドライバーの設定に従います。設定変更や接続後はアプリを再起動してください。同時送受信には同じドライバーを使用し、受信から開始してください。送信開始時に受信が一時停止する場合があります。出力は専用回線に接続してください。
+
 ### 不具合報告
 
 「不具合報告」で返信先と再現手順を入力します。初期設定では、起動後の直近 300 件までの実行ログが添付されます。内容は送受信状態、フレームレートの変化、タイムコードの飛び、エラーの種類などです。プレビューの更新や添付の解除ができます。添付ファイルには機器名、メールアドレス、ローカルパス、MIDI の生データ、音声は含まれません。
@@ -87,7 +99,7 @@ Timecode Rack は、MIDI タイムコード（MTC）とリニアタイムコー�
 | 信号 · Signal · 信号 | 帧率 · Frame rates · フレームレート | 接口 · Interface · インターフェース |
 |---|---|---|
 | MTC | 24 / 25 / 29.97 DF / 30 | MIDI Quarter Frame + Full Frame |
-| LTC | 23.976 / 24 / 25 / 29.97 DF / 29.97 NDF / 30 | 48 kHz · L / R · TX −48 to −6 dBFS |
+| LTC | 23.976 / 24 / 25 / 29.97 DF / 29.97 NDF / 30 | Windows 48 kHz L/R · ASIO ≥32 kHz CH 1…N · TX −48 to −6 dBFS |
 
 <details>
 <summary>开发与测试 · Build and test · ビルドとテスト</summary>
@@ -100,6 +112,7 @@ python monitor_check.py
 python check_languages.py
 python test_stability.py
 python test_output.py
+python test_asio.py
 python test_feedback.py
 python make_icon.py
 python -m PyInstaller --noconfirm Timecode-Rack.spec

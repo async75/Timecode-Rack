@@ -1,3 +1,4 @@
+import asio_audio
 import platform
 import threading
 from PySide6.QtCore import Qt,QTimer
@@ -6,7 +7,7 @@ from PySide6.QtWidgets import (QApplication,QDialog,QLabel,QPushButton,QVBoxLayo
     QHBoxLayout,QFormLayout,QLineEdit,QSpinBox,QCheckBox,QPlainTextEdit,QMessageBox)
 from tc_send import Sender,Timeline,RATES,MTC,audio,rtmidi
 
-VERSION='0.4.0'
+VERSION='0.5.0'
 STYLE="""
 QDialog{background:#242526}
 QLineEdit,QSpinBox{background:#111314;color:#ffc16b;padding:5px;border:1px solid #494a48}
@@ -66,7 +67,14 @@ class Output(QDialog):
         self.stop=button('',self.end)
         self.stop.setObjectName('stop')
         self.stop.setEnabled(False)
+        self.use_asio=False
+        self.asio_btn=button('ASIO',lambda:asio_audio.select_backend(self,self.asio_btn,self.scan))
+        self.asio_btn.setCheckable(True)
+        self.asio_btn.setStyleSheet('QPushButton:checked{color:#ffbf69;border:1px solid #b7823c}')
+        self.fields.append(self.asio_btn)
+        self.audio.currentIndexChanged.connect(lambda i:asio_audio.channels(self,i-1,'output'))
         line.addWidget(self.refresh)
+        line.addWidget(self.asio_btn)
         line.addStretch()
         line.addWidget(self.go)
         line.addWidget(self.stop)
@@ -85,8 +93,8 @@ class Output(QDialog):
             ('MTC 输出','MTC output','MTC 出力'),('LTC 输出','LTC output','LTC 出力'),
             ('声道','Channel','チャンネル'),('输出电平','Output level','出力レベル')]):
             label.setText(t(*values))
-        self.channel.setItemText(0,t('左 / 1','Left / 1','左 / 1'))
-        self.channel.setItemText(1,t('右 / 2','Right / 2','右 / 2'))
+        if not self.use_asio:self.channel.setItemText(0,t('左 / 1','Left / 1','左 / 1'))
+        if not self.use_asio:self.channel.setItemText(1,t('右 / 2','Right / 2','右 / 2'))
         for box in (self.midi,self.audio):
             box.setItemText(0,t('关闭','Off','オフ'))
         self.refresh.setText(t('刷新输出','Refresh outputs','出力を更新'))
@@ -110,7 +118,9 @@ class Output(QDialog):
         except Exception as exc:
             errors.append(str(exc))
         try:
-            self.devices=audio.Devices().get_playbacks()
+            self.channel.clear()
+            if not self.use_asio:self.channel.addItems(['1','2'])
+            self.devices=asio_audio.discover('output') if self.use_asio else audio.Devices().get_playbacks()
             self.audio.addItems([d['name'] for d in self.devices])
         except Exception as exc:
             errors.append(str(exc))
@@ -143,6 +153,9 @@ class Output(QDialog):
             self.failure(exc)
             return
         self.engine=engine
+        if ai>=0 and self.use_asio:
+            self.owner.settings.setValue('asio/output',self.audio.currentText())
+            self.owner.settings.setValue('asio/outputChannel',self.channel.currentText())
         self.owner.runtime.event('TX START',mtc=mi>=0,ltc=ai>=0,rate=rate,
                                  channel=self.channel.currentIndex()+1 if ai>=0 else '-',db=self.gain.value() if ai>=0 else '-')
         for widget in self.fields+[self.go,self.refresh]:widget.setEnabled(False)

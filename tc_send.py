@@ -66,13 +66,14 @@ class Timeline:
 
 
 class Wave:
-    def __init__(self, timeline, channel, db):
+    def __init__(self, timeline, channel, db, sr=48000):
+        self.sr = sr
         self.tc = timeline
         self.channel = channel
         self.gain = 10**(db/20)
         self.pos = 0
         self.frame = -1
-        self.samples = 48000*timeline.den
+        self.samples = sr*timeline.den
         self.speed = timeline.num*160
 
     def render(self, count):
@@ -116,7 +117,7 @@ class Sender:
             try:
                 pos = wave.pos
                 block = wave.render(count)
-                self.anchor = (time.monotonic(),pos/48000)
+                self.anchor = (time.monotonic(),pos/wave.sr)
                 self.ready.set()
             except Exception as exc:
                 self.error = str(exc) or type(exc).__name__
@@ -129,7 +130,8 @@ class Sender:
             raise ValueError('MTC / LTC')
         if midi is not None and self.tc.rate not in MTC:
             raise ValueError('MTC: 24 / 25 / 29.97 DF / 30')
-        if channel not in (0,1) or not -48<=db<=-6:
+        asio = device is not None and "asio" in device
+        if (not asio and channel not in (0,1)) or not -48<=db<=-6:
             raise ValueError('LTC: 1 / 2, -48 … -6 dBFS')
         try:
             if midi is not None:
@@ -138,9 +140,13 @@ class Sender:
                     raise RuntimeError('MIDI: refresh ports')
                 self.port.open_port(midi[0])
             if device is not None:
-                self.device = audio.PlaybackDevice(output_format=audio.SampleFormat.FLOAT32,
+                if asio:
+                    from asio_audio import Route
+                    self.device = Route(device, channel, 'output')
+                else:
+                    self.device = audio.PlaybackDevice(output_format=audio.SampleFormat.FLOAT32,
                     nchannels=2,sample_rate=48000,buffersize_msec=30,device_id=device['id'])
-                stream = self.stream(Wave(self.tc,channel,db))
+                stream = self.stream(Wave(self.tc,0 if asio else channel,db,device.get("sr",48000)))
                 next(stream)
             if self.port is not None:
                 self.port.send_message(self.tc.full())

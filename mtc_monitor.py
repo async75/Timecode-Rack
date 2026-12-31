@@ -1,5 +1,6 @@
 """Standalone MIDI Time Code monitor. Run with Python 3.13."""
 import sys
+import asio_audio
 from runtime_log import RuntimeLog
 import time
 import csv
@@ -33,7 +34,7 @@ class Monitor(QWidget):
             for widget in self.findChildren(cls):
                 widget.setText(widget.source)
         for i,text in enumerate(('左 / 1','右 / 2')):
-            self.channel.setItemText(i,self.local(text))
+            if not self.use_asio:self.channel.setItemText(i,self.local(text))
         self.mode.setItemText(0,self.local('自动'))
         self.log.setPlaceholderText(('开始监听后，这里会显示 MIDI 消息和 LTC 码值跳变记录。','MIDI messages and LTC jumps will appear here when monitoring starts.','受信を開始すると、MIDI メッセージと LTC の飛びがここに表示されます。')[index])
         self.log.setPlainText(self.local('\n'.join(self.history)))
@@ -295,7 +296,10 @@ class Monitor(QWidget):
         self.good=self.dev=None
         self.drops=self.total=0
         from monitor_panel import build
+        self.use_asio=False
         build(self)
+        self.asio_btn.clicked.connect(lambda:asio_audio.select_backend(self,self.asio_btn,self.scan))
+        self.inputs.currentIndexChanged.connect(lambda i:asio_audio.channels(self,i,'input'))
         self.settings=QSettings('CueFlow','TimecodeMonitor')
         self.channel.setCurrentText(self.settings.value('channel','左 / 1'))
         self.mode.setCurrentText(self.settings.value('mode','自动'))
@@ -309,10 +313,15 @@ class Monitor(QWidget):
     def scan(self):
         if self.dev is not None:return
         try:
-            self.devices=audio.Devices().get_captures()
+            self.devices=[]
             self.inputs.clear()
+            self.channel.clear()
+            if not self.use_asio:
+                self.channel.addItems([self.local(x) for x in ('左 / 1','右 / 2')])
+                self.channel.setCurrentIndex(int(self.settings.value('channel')=='右 / 2'))
+            self.devices=asio_audio.discover('input') if self.use_asio else audio.Devices().get_captures()
             self.inputs.addItems([d['name'] for d in self.devices])
-            self.inputs.setCurrentText(self.settings.value('input',''))
+            self.inputs.setCurrentText(self.settings.value('asio/input' if self.use_asio else 'input',''))
         except Exception as e:
             self.runtime.failure('LTC SCAN',e)
             self.lstate.setText(str(e))
@@ -322,23 +331,26 @@ class Monitor(QWidget):
         try:
             idx=self.inputs.currentIndex()
             if idx<0:raise ValueError('没有可用的音频输入')
-            self.decoder=Decoder(self.mode.currentText() if self.mode.currentIndex() else '自动')
+            self.decoder=Decoder(self.mode.currentText() if self.mode.currentIndex() else '自动',self.devices[idx].get('sr',48000))
             self.total=self.drops=0
             self.stamp=self.prev=None
             self.last_block=0
             self.lclock.setText('--:--:--:--')
-            self.blocks=deque(maxlen=64)
+            self.blocks=deque(maxlen=512 if self.use_asio else 64)
             def capture(q):
                 while True:
                     buf=yield
                     q.append((time.monotonic(),bytes(buf)))
             stream=capture(self.blocks)
             next(stream)
-            self.dev=audio.CaptureDevice(input_format=audio.SampleFormat.FLOAT32,nchannels=2,sample_rate=48000,buffersize_msec=40,device_id=self.devices[idx]['id'])
+            self.dev=asio_audio.Route(self.devices[idx],self.channel.currentIndex(),'input') if self.use_asio else audio.CaptureDevice(input_format=audio.SampleFormat.FLOAT32,nchannels=2,sample_rate=48000,buffersize_msec=40,device_id=self.devices[idx]['id'])
             self.dev.start(stream)
+            self.asio_btn.setEnabled(False)
             self.runtime.event('LTC OPEN',channel=self.channel.currentIndex()+1,rate=self.decoder.mode)
             for key,w in zip(('input','channel','mode'),(self.inputs,self.channel,self.mode)):
                 value=w.currentText()
+                if self.use_asio and key!='mode':
+                    key='asio/input' if key=='input' else 'asio/inputChannel'
                 if key=='channel':value=('左 / 1','右 / 2')[w.currentIndex()]
                 if key=='mode' and not w.currentIndex():value='自动'
                 self.settings.setValue(key,value)
@@ -352,6 +364,7 @@ class Monitor(QWidget):
 
     def end_audio(self):
         self.atimer.stop()
+        self.asio_btn.setEnabled(True)
         if self.dev is not None:
             try: self.dev.close()
             except Exception as exc:
@@ -367,14 +380,24 @@ class Monitor(QWidget):
         self.lstate.setText('已停止')
 
     def process_audio(self):
+        if self.use_asio and self.dev is not None:
+            try:
+                if not asio_audio.session.stream or not asio_audio.session.stream.active:
+                    raise RuntimeError('ASIO input disconnected')
+            except Exception as exc:
+                self.runtime.failure('ASIO RX',exc)
+                self.end_audio()
+                self.lstate.setText('ASIO · '+str(exc))
+                return
         peak=0
         n=len(self.blocks)
         for _ in range(n):
             now,buf=self.blocks.popleft()
             if now-self.last_block>.2:
-                self.decoder=Decoder(self.decoder.mode)
+                self.decoder=Decoder(self.decoder.mode,self.decoder.sr)
             self.last_block=now
-            x=np.frombuffer(buf,np.float32)[self.channel.currentIndex()::2]
+            x=np.frombuffer(buf,np.float32)
+            if not self.use_asio:x=x[self.channel.currentIndex()::2]
             if not x.size:continue
             peak=max(peak,float(np.max(np.abs(x))))
             for h,m,s,f,rate,d,hz,t in self.decoder.feed(x):
@@ -415,6 +438,9 @@ if __name__ == '__main__':
     if sys.platform == "win32":
         import ctypes
         ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("async75.TimecodeRack")
+    if sys.argv[1:] == ['--check-asio']:
+        # Diagnostic only: enumerate without opening input/output or persisting settings.
+        sys.exit(0 if asio_audio.discover('input') or asio_audio.discover('output') else 2)
     app = QApplication(sys.argv)
     app.setApplicationVersion(VERSION)
     window = Monitor()

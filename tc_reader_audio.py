@@ -6,8 +6,9 @@ def valid(h,m,s,f,rate):
             and not (' DF' in rate and m%10 and s==0 and f<2))
 
 class Decoder:
-    # 48 kHz input, 80 bits per frame. Schmitt crossings survive block boundaries.
-    def __init__(self, mode='自动'):
+    # Normalize edge intervals to 48 kHz, 80 bits per frame. Schmitt crossings survive block boundaries.
+    def __init__(self, mode='自动', sr=48000):
+        self.sr=sr
         self.mode=mode
         self.pos=0
         self.sign=0
@@ -31,7 +32,7 @@ class Decoder:
         self.sign=signs[-1]
         for i in changes:
             t=start+int(i)
-            dt=t-self.edge if self.edge is not None else 0
+            dt=(t-self.edge)*48000/self.sr if self.edge is not None else 0
             self.edge=t
             if not 7<=dt<=30 or (dt>=16 and self.short):
                 self.short=False
@@ -50,7 +51,7 @@ class Decoder:
             reverse=self.sync==0xbffc
             data=[p[0] for p in seq[-80:-16]]
             if reverse: data.reverse()
-            hz=48000/(t-seq[-81][1])
+            hz=self.sr/(t-seq[-81][1])
             nominal=min((24,25,30),key=lambda r:abs(hz-r))
             if abs(hz-nominal)>.6: continue
             rate='29.97 DF' if data[10] else str(nominal)

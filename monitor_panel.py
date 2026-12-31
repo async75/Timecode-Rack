@@ -185,7 +185,13 @@ def build(w):
         refresh=QPushButton('刷新设备' if i else '刷新端口')
         refresh.clicked.connect(w.scan if i else w.refresh)
         row(sub,label('LTC 输入' if i else 'MIDI 输入'),None,refresh,button)
-        sub.addWidget(combo)
+        if i:
+            w.asio_btn=QPushButton('ASIO')
+            w.asio_btn.setCheckable(True)
+            w.asio_btn.setStyleSheet('QPushButton:checked{color:#ffbf69;border:1px solid #b7823c}')
+            row(sub,(combo,1),w.asio_btn)
+        else:
+            sub.addWidget(combo)
         if i:
             row(sub,(w.channel,1),(w.mode,1))
             sub.addWidget(w.lstate,1)
