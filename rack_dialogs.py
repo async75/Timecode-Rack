@@ -3,10 +3,10 @@ import threading
 from PySide6.QtCore import Qt,QTimer
 from report_mail import RECIPIENT, payload, deliver
 from PySide6.QtWidgets import (QApplication,QDialog,QLabel,QPushButton,QVBoxLayout,
-    QHBoxLayout,QFormLayout,QLineEdit,QSpinBox,QPlainTextEdit,QMessageBox)
+    QHBoxLayout,QFormLayout,QLineEdit,QSpinBox,QCheckBox,QPlainTextEdit,QMessageBox)
 from tc_send import Sender,Timeline,RATES,MTC,audio,rtmidi
 
-VERSION='0.3.0'
+VERSION='0.4.0'
 STYLE="""
 QDialog{background:#242526}
 QLineEdit,QSpinBox{background:#111314;color:#ffc16b;padding:5px;border:1px solid #494a48}
@@ -143,6 +143,8 @@ class Output(QDialog):
             self.failure(exc)
             return
         self.engine=engine
+        self.owner.runtime.event('TX START',mtc=mi>=0,ltc=ai>=0,rate=rate,
+                                 channel=self.channel.currentIndex()+1 if ai>=0 else '-',db=self.gain.value() if ai>=0 else '-')
         for widget in self.fields+[self.go,self.refresh]:widget.setEnabled(False)
         self.stop.setEnabled(True)
         self.stop.setFocus()
@@ -155,6 +157,7 @@ class Output(QDialog):
         self.update_time()
 
     def failure(self,exc):
+        self.owner.runtime.failure('TX ERROR',exc)
         self.owner.append_log('TX  !  '+str(exc))
         QMessageBox.warning(self,self.tr3('发送失败','Output error','送信エラー'),str(exc))
 
@@ -178,6 +181,7 @@ class Output(QDialog):
         if self.engine.error:self.owner.append_log('TX  !  '+self.engine.error)
         self.engine=None
         self.owner.show_output()
+        self.owner.runtime.event('TX STOP')
         self.owner.append_log('TX  ■')
         for widget in self.fields+[self.go,self.refresh]:widget.setEnabled(True)
         self.stop.setEnabled(False)
@@ -232,7 +236,23 @@ class Feedback(QDialog):
         info+=['',t('问题描述','Problem','現象'),'',t('复现步骤','Steps to reproduce','再現手順'),'',t('预期结果','Expected result','期待する結果'),'',t('实际结果 / 错误提示','Actual result / error','実際の結果 / エラー'),'']
         self.template='\n'.join(info)
         self.text.setPlainText(self.template)
-        layout.addWidget(self.text)
+        layout.addWidget(self.text,1)
+        self.attach=QCheckBox(t('附带运行日志（本次最多 300 条）','Attach session log (up to 300 events)','実行ログを添付（最大 300 件）'))
+        self.attach.setChecked(True)
+        self.preview=QPlainTextEdit()
+        self.preview.setReadOnly(True)
+        self.preview.setMaximumHeight(135)
+        self.refresh_btn=button(t('刷新预览','Refresh preview','プレビュー更新'),self.refresh_log)
+        options=QHBoxLayout()
+        options.addWidget(self.attach)
+        options.addStretch()
+        options.addWidget(self.refresh_btn)
+        layout.addLayout(options)
+        layout.addWidget(self.preview)
+        self.attach.toggled.connect(self.preview.setVisible)
+        self.attach.toggled.connect(self.refresh_btn.setEnabled)
+        self.resize(590,600)
+        self.refresh_log()
         self.status=QLabel()
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
@@ -250,6 +270,9 @@ class Feedback(QDialog):
     def local(self,*args):
         return args[self.lang]
 
+    def refresh_log(self):
+        self.preview.setPlainText(self.parent().runtime.snapshot(self.parent(),VERSION))
+
     def copy(self):
         QApplication.clipboard().setText(self.text.toPlainText())
         self.copy_btn.setText(self.local('已复制','Copied','コピー済み'))
@@ -259,7 +282,8 @@ class Feedback(QDialog):
         t=self.local
         report=self.text.toPlainText()
         try:
-            data=payload(self.reply.text(),report,VERSION)
+            log=self.preview.toPlainText() if self.attach.isChecked() else ''
+            data=payload(self.reply.text(),report,VERSION,log)
         except ValueError as exc:
             self.status.setText(t('请填写有效的回复邮箱。','Enter a valid email address.','有効なメールアドレスを入力してください。') if str(exc)=='reply' else
                 t('报告长度应为 1～4000 字。','Use 1–4000 characters.','1～4000 文字で入力してください。'))
@@ -268,6 +292,8 @@ class Feedback(QDialog):
             self.status.setText(t('请先填写问题描述。','Please describe the problem.','現象を入力してください。'))
             return
         self.send_btn.setEnabled(False)
+        self.attach.setEnabled(False)
+        self.refresh_btn.setEnabled(False)
         self.reply.setReadOnly(True)
         self.text.setReadOnly(True)
         self.status.setText(t('发送中…','Sending…','送信中…'))
@@ -294,6 +320,8 @@ class Feedback(QDialog):
             self.reply.setReadOnly(False)
             self.text.setReadOnly(False)
             self.send_btn.setEnabled(True)
+            self.attach.setEnabled(True)
+            self.refresh_btn.setEnabled(self.attach.isChecked())
 
 
 def feedback(owner):

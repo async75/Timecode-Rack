@@ -1,4 +1,5 @@
 """Fixed-recipient feedback via CueAxis. No mailbox credentials on the client."""
+import base64
 import json
 import re
 import secrets
@@ -14,7 +15,7 @@ class NoRedirect(request.HTTPRedirectHandler):
         return None
 
 
-def payload(reply,report,version):
+def payload(reply,report,version,log=''):
     reply=reply.strip()
     if len(reply)>254 or not re.fullmatch(r'[^@\s]+@[^@\s]+\.[^@\s]+',reply):
         raise ValueError('reply')
@@ -22,13 +23,13 @@ def payload(reply,report,version):
         raise ValueError('report')
     return dict(schema=1,request_id=secrets.token_hex(24),app_name='Timecode Rack',
                 app_version='Timecode-Rack-'+version,customer_email=reply,
-                description=report.strip(),diagnostics='',log_attachment_base64='')
+                description=report.strip(),diagnostics='',log_attachment_base64=base64.b64encode(log.encode('utf8')).decode('ascii'))
 
 
 def deliver(data,open_url=None,wait=time.sleep):
     """Submit once. Never repeat POST after a timeout or ambiguous reply."""
     open_url=open_url or request.build_opener(NoRedirect()).open
-    headers={'User-Agent':'TimecodeRack/0.3.0','Accept':'application/json'}
+    headers={'User-Agent':data['app_version'],'Accept':'application/json'}
     def read(req):
         with open_url(req,timeout=12) as response:
             obj=json.loads(response.read(8192))

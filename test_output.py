@@ -1,4 +1,5 @@
 """Software-only output tests. Never open a real output or post an issue."""
+import base64
 import time
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -111,6 +112,8 @@ with patch('tc_send.rtmidi.MidiOut',Port), patch('tc_send.audio.PlaybackDevice',
             assert d.engine.port.data[0][0]==240
             ui.output(w)
             assert not d.engine
+        w.append_log('F0 7F private@example.org C:/Users/secret')
+        w.runtime.failure('MTC OPEN',ValueError('private@example.org C:/Users/secret'))
         with patch.object(ui,'deliver',return_value='sent') as send:
             for index in (0,1,2):
                 w.languages.setCurrentIndex(index)
@@ -122,6 +125,13 @@ with patch('tc_send.rtmidi.MidiOut',Port), patch('tc_send.audio.PlaybackDevice',
                 dialog.reply.setText('example@example.org')
                 dialog.submit()
                 assert not dialog.worker
+                assert dialog.attach.isChecked()
+                dialog.refresh_log()
+                snapshot=dialog.preview.toPlainText()
+                assert 'TX START' in snapshot and 'ValueError' in snapshot
+                assert not any(word in snapshot for word in ('secret','Test port','@','F0 7F'))
+                w.runtime.event('AFTER PREVIEW')
+                if index==1:dialog.attach.setChecked(False)
                 dialog.text.appendPlainText('测试 & テスト')
                 dialog.submit()
                 dialog.submit()
@@ -129,7 +139,13 @@ with patch('tc_send.rtmidi.MidiOut',Port), patch('tc_send.audio.PlaybackDevice',
                 dialog.check()
                 assert dialog.result=='sent' and send.call_count==index+1
                 assert send.call_args.args[0]['description'].endswith('测试 & テスト')
+                attached=base64.b64decode(send.call_args.args[0]['log_attachment_base64']).decode()
+                assert attached==('' if index==1 else snapshot)
                 dialog.reject()
+        for n in range(450):w.runtime.event('TEST',index=n)
+        assert len(w.runtime.events)==300 and 'index=150' in w.runtime.events[0]
+        w.clear()
+        assert not w.runtime.events
         d.begin()
         w.close()
         assert not d.engine

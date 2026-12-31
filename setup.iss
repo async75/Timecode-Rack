@@ -4,7 +4,7 @@
 [Setup]
 AppId=async75.TimecodeRack
 AppName=Timecode Rack
-AppVersion=0.3.0
+AppVersion=0.4.0
 AppPublisher=async75
 AppPublisherURL=https://github.com/async75/Timecode-Rack
 AppSupportURL=https://github.com/async75/Timecode-Rack/issues
@@ -17,8 +17,8 @@ DisableWelcomePage=no
 WizardStyle=modern
 SetupIconFile=Timecode-Rack.ico
 UninstallDisplayIcon={app}\Timecode-Rack.exe
-OutputBaseFilename=Timecode-Rack-0.3.0-Setup-x64
-VersionInfoVersion=0.3.0.0
+OutputBaseFilename=Timecode-Rack-0.4.0-Setup-x64
+VersionInfoVersion=0.4.0.0
 Compression=lzma2/normal
 SolidCompression=yes
 CloseApplications=no

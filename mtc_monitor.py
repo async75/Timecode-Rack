@@ -1,5 +1,6 @@
 """Standalone MIDI Time Code monitor. Run with Python 3.13."""
 import sys
+from runtime_log import RuntimeLog
 import time
 import csv
 import json
@@ -44,6 +45,7 @@ class Monitor(QWidget):
 
     def __init__(self):
         super().__init__()
+        self.runtime=RuntimeLog()
         self.language=0
         self.history=deque(maxlen=1500)
         self.setWindowTitle('Timecode Rack '+VERSION+'  |  MTC + LTC')
@@ -92,6 +94,7 @@ class Monitor(QWidget):
             self.ports.addItems(inp.get_ports())
             del inp
         except Exception as exc:
+            self.runtime.failure('MTC SCAN',exc)
             self.status.setText('无法读取 MIDI 端口：' + str(exc))
 
     def toggle(self, checked=False, quiet=False):
@@ -114,6 +117,7 @@ class Monitor(QWidget):
             events = self.events = deque(maxlen=4096)
             inp.set_callback(lambda event, _: events.append((time.monotonic(), event[0][:256])))
             self.midi = inp
+            self.runtime.event('MTC OPEN')
             self.parts.clear()
             self.next_part = 0
             self.direction = 0
@@ -135,6 +139,7 @@ class Monitor(QWidget):
                     inp.close_port()
                 except Exception:
                     pass
+            self.runtime.failure('MTC OPEN',exc)
             self.status.setText('连接失败')
             self.hint.setText('无法打开端口：' + str(exc))
             if not quiet:
@@ -148,8 +153,11 @@ class Monitor(QWidget):
         if self.midi is not None:
             for close in (self.midi.cancel_callback,self.midi.close_port):
                 try: close()
-                except Exception as exc: self.append_log(str(exc))
+                except Exception as exc:
+                    self.runtime.failure('MTC CLOSE',exc)
+                    self.append_log(str(exc))
             self.midi = None
+            self.runtime.change('MTC RX','stopped')
         self.connect_btn.setText('开始监听')
         self.ports.setEnabled(True)
         self.status.setText('已停止')
@@ -231,6 +239,8 @@ class Monitor(QWidget):
         age = time.monotonic() - self.good if self.good else None
         state = '等待信号' if age is None else ('接收中' if age < .4 else '信号已停止')
         self.status.setText(f'{state}  |  MIDI {self.count} 条  |  F1 {self.quarters} 条  |  时间码 {self.frames_received} 组')
+        self.runtime.change('MTC RX','rate-conflict' if self.rate_conflict else
+                            'waiting' if age is None else 'active' if age<.4 else 'lost')
         self.clock.setEnabled(state=='接收中' and not self.rate_conflict)
         if self.rate_conflict and self.last and time.monotonic()-self.last<1:
             self.hint.setText('同一端口检测到不同的 MTC 帧率。请停止其他时间码发送源，或为每个发送源使用独立的 loopMIDI 端口。')
@@ -242,12 +252,15 @@ class Monitor(QWidget):
             self.hint.setText('MTC  ·  原始码值    ' + self.motion + '    /    QF 每 8 条更新一次')
 
     def clear(self):
+        self.runtime.clear()
         self.rows.clear()
         self.history.clear()
         self.log.clear()
         self.count=self.quarters=self.frames_received=0
         self.prev=None
         self.drops=self.total=0
+        if hasattr(self,'report_dialog') and not self.report_dialog.worker:
+            self.report_dialog.refresh_log()
 
     def save(self):
         path, _ = QFileDialog.getSaveFileName(self, self.local('导出记录'), 'Timecode-Rack.csv', 'CSV (*.csv)')
@@ -258,6 +271,7 @@ class Monitor(QWidget):
                     w.writerow(['seconds', 'type', 'data'])
                     w.writerows(self.rows)
             except OSError as exc:
+                self.runtime.failure('CSV EXPORT',exc)
                 QMessageBox.warning(self, self.local('保存失败'), self.local(str(exc)))
 
     def closeEvent(self, event):
@@ -272,6 +286,7 @@ class Monitor(QWidget):
         self.motion={1:'正向',-1:'反向',0:'全帧定位'}[direction]
         self.good=now
         self.frames_received+=1
+        self.runtime.change('MTC FORMAT',f'{rate} direction={direction}')
         code=f'{h:02}:{m:02}:{s:02}:{f:02}'
         self.clock.setText(code+'   '+rate)
         self.rows.append((round(now-self.t0,6),'MTC '+self.motion,code+' '+rate))
@@ -298,7 +313,9 @@ class Monitor(QWidget):
             self.inputs.clear()
             self.inputs.addItems([d['name'] for d in self.devices])
             self.inputs.setCurrentText(self.settings.value('input',''))
-        except Exception as e:self.lstate.setText(str(e))
+        except Exception as e:
+            self.runtime.failure('LTC SCAN',e)
+            self.lstate.setText(str(e))
 
     def toggle_audio(self):
         if self.dev is not None:return self.end_audio()
@@ -319,6 +336,7 @@ class Monitor(QWidget):
             next(stream)
             self.dev=audio.CaptureDevice(input_format=audio.SampleFormat.FLOAT32,nchannels=2,sample_rate=48000,buffersize_msec=40,device_id=self.devices[idx]['id'])
             self.dev.start(stream)
+            self.runtime.event('LTC OPEN',channel=self.channel.currentIndex()+1,rate=self.decoder.mode)
             for key,w in zip(('input','channel','mode'),(self.inputs,self.channel,self.mode)):
                 value=w.currentText()
                 if key=='channel':value=('左 / 1','右 / 2')[w.currentIndex()]
@@ -328,6 +346,7 @@ class Monitor(QWidget):
             self.listen.setText('停止 LTC')
             self.atimer.start(16)
         except Exception as e:
+            self.runtime.failure('LTC OPEN',e)
             self.end_audio()
             self.lstate.setText('音频输入失败  '+str(e))
 
@@ -335,8 +354,11 @@ class Monitor(QWidget):
         self.atimer.stop()
         if self.dev is not None:
             try: self.dev.close()
-            except Exception as exc: self.append_log(str(exc))
+            except Exception as exc:
+                self.runtime.failure('LTC CLOSE',exc)
+                self.append_log(str(exc))
             self.dev=None
+            self.runtime.change('LTC RX','stopped')
         for w in (self.inputs,self.channel,self.mode):w.setEnabled(True)
         self.listen.setText('启动 LTC')
         self.meter.setValue(0)
@@ -357,6 +379,7 @@ class Monitor(QWidget):
             peak=max(peak,float(np.max(np.abs(x))))
             for h,m,s,f,rate,d,hz,t in self.decoder.feed(x):
                 self.total+=1
+                self.runtime.change('LTC FORMAT',f'{rate} direction={d}')
                 code=f'{h:02}:{m:02}:{s:02}:{f:02}'
                 fps=round(float(rate.split()[0]))
                 minutes=h*60+m
@@ -367,6 +390,7 @@ class Monitor(QWidget):
                     day-=2592
                 if self.prev is not None and (number-self.prev)%day!=d%day:
                     self.drops+=1
+                    self.runtime.event('LTC JUMP',count=self.drops)
                     self.append_log('LTC   码值跳变   '+code)
                 self.prev=number
                 self.stamp=now
@@ -381,6 +405,7 @@ class Monitor(QWidget):
             self.meter.setValue(max(0,min(60,int(db+60))))
             self.level.setText(f'输入峰值    {db:.1f} dBFS'+('     ⚠ 接近削波' if db>-.5 else ''))
         active=self.stamp is not None and time.monotonic()-self.stamp<.4
+        self.runtime.change('LTC RX','active' if active else 'lost' if self.stamp else 'waiting')
         self.lclock.setEnabled(active)
         state='接收中    '+self.motion_l if active else ('信号中断' if self.stamp else '等待有效 LTC')
         self.lstate.setText(f'{state}     /     已解码 {self.total} 帧     /     码值跳变 {self.drops} 次')
