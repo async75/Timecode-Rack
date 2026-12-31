@@ -11,7 +11,7 @@ iconutil -c icns Rack.iconset -o Timecode-Rack.icns
 python -m PyInstaller --noconfirm macOS.spec
 app="dist/Timecode Rack.app"
 codesign --verify --deep --strict "$app"
-lipo -verify_arch "$arch" "$app/Contents/MacOS/Timecode Rack"
+lipo "$app/Contents/MacOS/Timecode Rack" -verify_arch "$arch"
 test "$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")" = 0.5.0
 QT_QPA_PLATFORM=offscreen "$app/Contents/MacOS/Timecode Rack" --smoke-test
 mkdir -p image
