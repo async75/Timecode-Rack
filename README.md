@@ -9,14 +9,15 @@
 </p>
 
 <p align="center">
-  <strong>下载 · Download · ダウンロード　v0.5.0</strong><br>
-  <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/Timecode-Rack-0.5.0-Setup-x64.exe">Windows x64</a>　·　<a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/Timecode-Rack-0.5.0-macOS-arm64.dmg">Mac · Apple Silicon</a>　·　<a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/Timecode-Rack-0.5.0-macOS-x86_64.dmg">Mac · Intel</a><br>
-  <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/SHA256SUMS.txt">Windows SHA-256</a>　·　<a href="https://github.com/async75/Timecode-Rack/releases/download/v0.5.0/SHA256SUMS-macOS.txt">macOS SHA-256</a>
-  · <a href="https://github.com/async75/Timecode-Rack/releases/tag/v0.5.0">发行说明 · Release notes · リリースノート</a>
-  · <a href="https://github.com/async75/Timecode-Rack/tree/67db76aa22f1c4b47d188b9b14af5a256d9ae166">macOS source</a>
+  <strong>下载 · Download · ダウンロード　v0.8.0</strong><br>
+  <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.8.0/Timecode-Rack-0.8.0-Setup-x64.exe">Windows x64</a>　·　<a href="https://github.com/async75/Timecode-Rack/releases/download/v0.8.0/Timecode-Rack-0.8.0-macOS-arm64.dmg">Mac · Apple Silicon</a>　·　<a href="https://github.com/async75/Timecode-Rack/releases/download/v0.8.0/Timecode-Rack-0.8.0-macOS-x86_64.dmg">Mac · Intel</a><br>
+  <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.8.0/SHA256SUMS.txt">SHA-256</a>
+  · <a href="https://github.com/async75/Timecode-Rack/releases/tag/v0.8.0">发行说明 · Release notes · リリースノート</a>
+  · <a href="https://github.com/async75/Timecode-Rack/releases/download/v0.8.0/Timecode-Rack-0.8.0-Promo-ZH.mp4">演示视频 · Demo · デモ動画</a>
+  · <a href="CHANGELOG.md">更新日志 · Changelog · 更新履歴</a> · <a href="Show-Example.json">节目表示例 · Sample show · サンプル</a>
 </p>
 
-![Timecode Rack displaying MTC and LTC at 25 fps](monitor.png)
+![Timecode Rack · 节目表演示 / Simulated cue playback / キュー再生例](monitor.png)
 
 <p align="center"><sub>模拟输入 · Simulated inputs · 模擬入力　/　25 fps</sub></p>
 
@@ -29,15 +30,16 @@
 
 1. **Windows**　退出旧版，运行 Windows x64 安装程序。无需安装 Python。安装包未签名，可用上方 SHA-256 文件校验。  
    **macOS**　打开 DMG，将 Timecode Rack 拖入「应用程序」。Mac 版未经 Apple 公证，系统可能限制启动。接收 LTC 时请允许麦克风访问。点击 Core Audio 可选声卡通道。
-2. **接收**　选择 MIDI 输入端口，点击「开始监听」。选择声卡输入和左右声道，点击「启动 LTC」。超过 400 毫秒未解出有效码，读数变暗并保留最后一帧。
+2. **接收**　选择 MIDI 输入端口，点击「开始监听」。选择声卡输入和通道，点击「启动 LTC」。超过 400 毫秒未解出有效码，读数变暗并保留最后一帧。
 3. **发送**　点击「发送」，设置起点、帧率和目标端口。TX 行显示发生器时间，RX 行继续显示输入。点击「停止发送」恢复接收显示。发生器独立运行，不跟随输入。
 4. **监看**　按 F11 或双击读数切换全屏，Esc 返回。CSV 可导出最近 20 万条记录。
 
 **LTC 仅接专用线路，请勿接入耳机、音箱或扩声总线。** 自动模式下，23.976 和 29.97 NDF 需手动选择。设备缓冲和 MIDI 调度会影响实际到达时间，演出前请用现场设备验证。
+5. **节目表**　在主界面选好输出和帧率，按演出顺序拖动节目。手动模式按空格开始，再按立即切到下一条。连播模式到结束码自动切换。大屏下也能按空格，底部显示本机时间和 LTC 输入峰值。
 
 ### ASIO 音频接口 (Windows)
 
-安装声卡厂商提供的 64 位 ASIO 驱动。在 LTC 输入旁或发送窗口点击 **ASIO**，选择设备和一个物理通道。采样率与缓冲由驱动管理。更改驱动设置或连接设备后请重启软件。收发共用同一 ASIO 驱动时，请先启动接收，再启动发送，切换到双工时接收可能短暂中断。输出仅接专用线路。
+安装声卡厂商提供的 64 位 ASIO 驱动。在 LTC 输入或输出列表中直接选择设备和一个物理通道。采样率与缓冲由驱动管理。更改驱动设置或连接设备后请重启软件。收发共用同一 ASIO 驱动时，请先启动接收，再启动发送，切换到双工时接收可能短暂中断。输出仅接专用线路。
 
 ### 错误反馈
 
@@ -59,10 +61,11 @@ The upper counter reads MTC from a MIDI port. The lower one reads LTC from an au
 4. **Monitor** — Press F11 or double-click a counter for full screen. Press Esc to return. Export up to 200,000 recent records as CSV.
 
 **Route LTC to a dedicated line only. Keep it out of speakers, headphones and PA buses.** Select 23.976 and 29.97 NDF manually. Audio buffering and MIDI scheduling affect arrival times. Verify timing on your own hardware before a show.
+5. **Cue list**　Choose the outputs and frame rate, then drag cues into show order. In manual mode, press Space to start or jump to the next cue. Auto mode advances at each out point. Space also works in full screen, alongside the local clock and LTC input meter.
 
 ### ASIO interfaces (Windows)
 
-Install the vendor’s 64-bit ASIO driver. Click **ASIO** beside the LTC input or in the output window, then select a device and one physical channel. The driver supplies the sample rate and buffer settings. Restart after changing settings or connecting hardware. For duplex operation, start RX before TX on the same driver. RX may pause briefly when switching to duplex. Use a dedicated output line.
+Install the vendor’s 64-bit ASIO driver. In the LTC input or output list, select a device and one physical channel. The driver supplies the sample rate and buffer settings. Restart after changing settings or connecting hardware. For duplex operation, start RX before TX on the same driver. RX may pause briefly when switching to duplex. Use a dedicated output line.
 
 ### Bug reports
 
@@ -84,10 +87,11 @@ Install the vendor’s 64-bit ASIO driver. Click **ASIO** beside the LTC input o
 4. **モニター**　F11 またはカウンターのダブルクリックで全画面に切り替え、Esc で戻ります。直近 20 万件まで CSV に書き出せます。
 
 **LTC は専用回線に接続し、ヘッドホン、スピーカー、PA には送らないでください。** 23.976 と 29.97 NDF は手動で選択します。機器のバッファや MIDI の送信処理によって遅延が生じるため、本番前に実機で確認してください。
+5. **キューリスト**　出力先とフレームレートを選び、ドラッグで曲順を変更します。手動ではスペースキーで開始し、もう一度押すと次のキューに移ります。自動では終了位置で次に進みます。全画面でもスペースキーが使え、現在時刻と LTC 入力レベルを確認できます。
 
 ### ASIO オーディオ (Windows)
 
-メーカーの 64 ビット ASIO ドライバーをインストールし、LTC 入力の横または送信画面で **ASIO** を押してデバイスと物理チャンネルを 1 つ選択します。サンプルレートとバッファはドライバーの設定に従います。設定変更や接続後はアプリを再起動してください。同時送受信には同じドライバーを使用し、受信から開始してください。送信開始時に受信が一時停止する場合があります。出力は専用回線に接続してください。
+メーカーの 64 ビット ASIO ドライバーをインストールし、LTC 入力または出力の一覧からデバイスと物理チャンネルを 1 つ選択します。サンプルレートとバッファはドライバーの設定に従います。設定変更や接続後はアプリを再起動してください。同時送受信には同じドライバーを使用し、受信から開始してください。送信開始時に受信が一時停止する場合があります。出力は専用回線に接続してください。
 
 ### 不具合報告
 
