@@ -215,6 +215,9 @@ class Sender:
                     # Resync on a complete group instead of flooding delayed messages.
                     base = self.tc.starts[current]*4 if self.tc.length is not None else 0
                     tick = base+((int(position-base)+7)//8)*8
+                    # Never sleep past the next cue while waiting for a fresh group.
+                    if self.tc.length is not None and current+1 < len(self.tc.starts):
+                        tick = min(tick,self.tc.starts[current+1]*4)
                     continue
                 if self.tc.length is not None:
                     local = tick-self.tc.starts[current]*4

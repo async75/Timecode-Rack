@@ -159,6 +159,15 @@ with patch('tc_send.rtmidi.MidiOut',Port),patch('tc_send.audio.PlaybackDevice',C
     assert other.cues.rows()==rows and not other.engine
     w.close()
     e=Sender(Program([['A','00:00:00:00','00:00:00:05'],['B','03:00:00:00','03:00:00:07']],'25'))
+    # A delayed tick at 191 ms would normally resync at 240 ms.
+    # Cue B starts at 200 ms and must take precedence.
+    delayed=Sender(e.tc)
+    delayed.port=Port()
+    with patch.object(delayed,'position',side_effect=[.191,.191,.200,.480]), patch.object(delayed.halt,'wait') as wait:
+        delayed.run()
+        assert not delayed.error and abs(wait.call_args_list[0].args[0]-.009)<1e-6,wait.call_args_list
+        assert delayed.port.data==[e.tc.cues[1].full(),[241,0]]
+    delayed.close()
     e.start((0,'fake'))
     port=e.port
     e.worker.join(2)
