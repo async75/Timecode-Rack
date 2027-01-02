@@ -8,7 +8,7 @@ permissions:
   contents: write
 jobs:
   publish:
-    if: github.repository == 'async75/Timecode-Rack' && github.event.before == '39b3c809962d1e783d3853b788777f65f2378d44'
+    if: github.repository == 'async75/Timecode-Rack' && github.event.before == '2a58870479215784e380e2bdab24426a1f0df70e'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
