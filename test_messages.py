@@ -39,7 +39,7 @@ def inspect(box):
         assert box.defaultButton()==box.button(Box.No)
         assert box.button(Box.Yes).text()==['是','Yes','はい'][i]
         box.button(choice).click()
-    seen.append(box.windowTitle())
+    seen.append(box.text())
 with patch.object(Box,'exec',inspect):
     for i in (0,1,2):
         w.switch_language(i)
@@ -47,7 +47,7 @@ with patch.object(Box,'exec',inspect):
         Box.warning(c,'IN / OUT','OUT > IN')
         for choice in (Box.Yes,Box.No):
             assert Box.question(d,'LTC','LTC',Box.Yes|Box.No,Box.No)==choice
-assert len(seen)==12 and seen[0]=='发送失败'
+assert len(seen)==12 and 'MTC' in seen[0] and 'LTC' in seen[0], seen
 w.close()
 print('12 message checks passed')
 

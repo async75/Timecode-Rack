@@ -35,9 +35,12 @@ jobs:
           QT_QPA_PLATFORM: offscreen
           PYTHONUTF8: '1'
         run: |
+          failed=0
           for t in test_devices.py test_messages.py test_cue_editor.py test_fullscreen.py test_instance.py test_program.py test_asio.py test_coreaudio.py test_output.py monitor_check.py check_languages.py test_stability.py test_feedback.py; do
-            python "$t" || exit 1
+            echo "Testing $t"
+            python "$t" || failed=1
           done
+          exit "$failed"
       - if: runner.os == 'macOS'
         run: bash build_mac.sh ${{ matrix.arch }}
       - if: runner.os == 'Windows'
