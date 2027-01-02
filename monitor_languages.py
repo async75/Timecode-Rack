@@ -64,6 +64,7 @@ LTC 输入|LTC input|LTC 入力
 已解码 |Decoded: |デコード済み：
  帧 | frames | フレーム 
  次|| 回"""
+DATA+="\n详情|Details|詳細\n节目表|Cue list|番組表"
 TABLE={r[0]:r for r in (line.split('|') for line in DATA.splitlines())}
 pattern=re.compile('|'.join(map(re.escape,sorted(TABLE,key=len,reverse=True))))
 

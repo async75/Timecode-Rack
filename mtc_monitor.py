@@ -1,5 +1,12 @@
 """Standalone MIDI Time Code monitor. Run with Python 3.13."""
 import sys
+
+if __name__ == '__main__' and sys.platform == 'win32':
+    if sys.argv[1:] not in (['--check-program'], ['--check-asio'], ['--smoke-test']):
+        from single_instance import first_launch
+        if not first_launch():
+            sys.exit(0)
+
 import asio_audio
 from runtime_log import RuntimeLog
 import time
@@ -9,9 +16,10 @@ import os
 from collections import deque
 
 from PySide6.QtCore import QTimer
+from rack_messages import QMessageBox
 from PySide6.QtWidgets import (QApplication, QWidget, QVBoxLayout, QHBoxLayout,
                                QLabel, QComboBox, QPushButton, QPlainTextEdit,
-                               QFileDialog, QMessageBox)
+                               QFileDialog)
 
 
 import miniaudio as audio
@@ -28,6 +36,7 @@ class Monitor(QWidget):
 
     def switch_language(self,index):
         self.language=index
+        asio_audio.update_labels(self,"input")
         if hasattr(self,'tx_window'):self.tx_window.translate()
         self.settings.setValue('language',LANGS[index])
         for cls in (QLabel,QPushButton):
@@ -71,6 +80,8 @@ class Monitor(QWidget):
         self.refresh()
         # Prefer the explicitly configured input. Never guess among multiple devices.
         try:
+            if asio_audio.MAC:
+                raise FileNotFoundError
             cfg_path = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'cueflow', 'timecode.json')
             with open(cfg_path, encoding='utf-8') as f:
                 preferred = json.load(f).get('mtc_in', '')
@@ -97,6 +108,7 @@ class Monitor(QWidget):
         except Exception as exc:
             self.runtime.failure('MTC SCAN',exc)
             self.status.setText('无法读取 MIDI 端口：' + str(exc))
+            self.refresh_stats()
 
     def toggle(self, checked=False, quiet=False):
         if self.midi is not None:
@@ -143,6 +155,7 @@ class Monitor(QWidget):
             self.runtime.failure('MTC OPEN',exc)
             self.status.setText('连接失败')
             self.hint.setText('无法打开端口：' + str(exc))
+            self.refresh_stats()
             if not quiet:
                 QMessageBox.warning(self, self.local('连接失败'), self.local(str(exc)))
 
@@ -163,6 +176,7 @@ class Monitor(QWidget):
         self.ports.setEnabled(True)
         self.status.setText('已停止')
         self.hint.setText('监听已停止。')
+        self.refresh_stats()
 
     def receive(self, now, msg):
         gap = (now - self.last) * 1000 if self.last is not None else 0
@@ -252,6 +266,8 @@ class Monitor(QWidget):
         else:
             self.hint.setText('MTC  ·  原始码值    ' + self.motion + '    /    QF 每 8 条更新一次')
 
+        self.refresh_stats()
+
     def clear(self):
         self.runtime.clear()
         self.rows.clear()
@@ -276,7 +292,9 @@ class Monitor(QWidget):
                 QMessageBox.warning(self, self.local('保存失败'), self.local(str(exc)))
 
     def closeEvent(self, event):
-        if hasattr(self,'tx_window'):self.tx_window.close()
+        if hasattr(self,'tx_window'):
+            self.tx_window.end()
+            self.tx_window.close()
         self.end_audio()
         self.stop()
         event.accept()
@@ -298,7 +316,6 @@ class Monitor(QWidget):
         from monitor_panel import build
         self.use_asio=False
         build(self)
-        self.asio_btn.clicked.connect(lambda:asio_audio.select_backend(self,self.asio_btn,self.scan))
         self.inputs.currentIndexChanged.connect(lambda i:asio_audio.channels(self,i,'input'))
         self.settings=QSettings('CueFlow','TimecodeMonitor')
         self.channel.setCurrentText(self.settings.value('channel','左 / 1'))
@@ -313,15 +330,8 @@ class Monitor(QWidget):
     def scan(self):
         if self.dev is not None:return
         try:
-            self.devices=[]
-            self.inputs.clear()
-            self.channel.clear()
-            if not self.use_asio:
-                self.channel.addItems([self.local(x) for x in ('左 / 1','右 / 2')])
-                self.channel.setCurrentIndex(int(self.settings.value('channel')=='右 / 2'))
-            self.devices=asio_audio.discover('input') if self.use_asio else audio.Devices().get_captures()
-            self.inputs.addItems([d['name'] for d in self.devices])
-            self.inputs.setCurrentText(self.settings.value('asio/input' if self.use_asio else 'input',''))
+            errors=asio_audio.populate(self,'input',lambda:audio.Devices().get_captures())
+            if errors:self.append_log('LTC  '+' / '.join(errors))
         except Exception as e:
             self.runtime.failure('LTC SCAN',e)
             self.lstate.setText(str(e))
@@ -330,7 +340,7 @@ class Monitor(QWidget):
         if self.dev is not None:return self.end_audio()
         try:
             idx=self.inputs.currentIndex()
-            if idx<0:raise ValueError('没有可用的音频输入')
+            if idx<0 or self.devices[idx].get("unavailable"):raise ValueError('没有可用的音频输入')
             self.decoder=Decoder(self.mode.currentText() if self.mode.currentIndex() else '自动',self.devices[idx].get('sr',48000))
             self.total=self.drops=0
             self.stamp=self.prev=None
@@ -345,7 +355,7 @@ class Monitor(QWidget):
             next(stream)
             self.dev=asio_audio.Route(self.devices[idx],self.channel.currentIndex(),'input') if self.use_asio else audio.CaptureDevice(input_format=audio.SampleFormat.FLOAT32,nchannels=2,sample_rate=48000,buffersize_msec=40,device_id=self.devices[idx]['id'])
             self.dev.start(stream)
-            self.asio_btn.setEnabled(False)
+            self.settings.setValue('audio/inputName',self.inputs.currentText())
             self.runtime.event('LTC OPEN',channel=self.channel.currentIndex()+1,rate=self.decoder.mode)
             for key,w in zip(('input','channel','mode'),(self.inputs,self.channel,self.mode)):
                 value=w.currentText()
@@ -364,7 +374,6 @@ class Monitor(QWidget):
 
     def end_audio(self):
         self.atimer.stop()
-        self.asio_btn.setEnabled(True)
         if self.dev is not None:
             try: self.dev.close()
             except Exception as exc:
@@ -376,6 +385,7 @@ class Monitor(QWidget):
         self.listen.setText('启动 LTC')
         self.meter.setValue(0)
         self.level.setText('输入已关闭')
+        self.live_peak.setText('−∞ dBFS')
         self.lclock.setEnabled(False)
         self.lstate.setText('已停止')
 
@@ -383,11 +393,11 @@ class Monitor(QWidget):
         if self.use_asio and self.dev is not None:
             try:
                 if not asio_audio.session.stream or not asio_audio.session.stream.active:
-                    raise RuntimeError('ASIO input disconnected')
+                    raise RuntimeError(asio_audio.BACKEND+' input disconnected')
             except Exception as exc:
                 self.runtime.failure('ASIO RX',exc)
                 self.end_audio()
-                self.lstate.setText('ASIO · '+str(exc))
+                self.lstate.setText(asio_audio.BACKEND+' · '+str(exc))
                 return
         peak=0
         n=len(self.blocks)
@@ -423,9 +433,11 @@ class Monitor(QWidget):
         if not n and time.monotonic()-self.last_block>.4:
             self.meter.setValue(0)
             self.level.setText('输入峰值    −∞ dBFS')
+            self.live_peak.setText('−∞ dBFS')
         if n:
             db=20*np.log10(max(peak,1e-6))
             self.meter.setValue(max(0,min(60,int(db+60))))
+            self.live_peak.setText(f'{db:.1f} dBFS' if peak>0 else '−∞ dBFS')
             self.level.setText(f'输入峰值    {db:.1f} dBFS'+('     ⚠ 接近削波' if db>-.5 else ''))
         active=self.stamp is not None and time.monotonic()-self.stamp<.4
         self.runtime.change('LTC RX','active' if active else 'lost' if self.stamp else 'waiting')
@@ -441,7 +453,44 @@ if __name__ == '__main__':
     if sys.argv[1:] == ['--check-asio']:
         # Diagnostic only: enumerate without opening input/output or persisting settings.
         sys.exit(0 if asio_audio.discover('input') or asio_audio.discover('output') else 2)
+    if asio_audio.MAC:
+        import certifi
+        os.environ.setdefault('SSL_CERT_FILE',certifi.where())
     app = QApplication(sys.argv)
+    if '--check-program' in sys.argv:
+        import tempfile
+        from rack_dialogs import Output
+        from tc_send import Program
+        tmp=tempfile.TemporaryDirectory()
+        from PySide6.QtCore import QSettings as Settings
+        QSettings=lambda *args: Settings(tmp.name+'/prefs.ini',Settings.Format.IniFormat)
+        Monitor.auto_connect=lambda self:None
+        window=Monitor()
+        window.show()
+        window.deck_btn.click()
+        app.processEvents()
+        panel=window.tx_window
+        if not window.deck.isVisible() or panel.isVisible() or not panel.cues.tree.isVisible():
+            sys.exit(2)
+        panel.cues.insert(['Cue 1','01:00:00:00','01:00:01:00'])
+        panel.cues.changed()
+        panel.cues.rewind()
+        ok=Program(panel.cues.rows(),'25').length==25 and panel.cues.index()==0
+        window.close()
+        sys.exit(0 if ok else 1)
+    if '--smoke-test' in sys.argv:
+        import rtmidi
+        assert rtmidi.API_MACOSX_CORE in rtmidi.get_compiled_api()
+        import sounddevice as sd
+        assert any(a['name']=='Core Audio' for a in sd.query_hostapis())
+        Monitor.auto_connect=lambda self:None
+        window=Monitor()
+        window.show()
+        app.processEvents()
+        if asio_audio.BACKEND!='Core Audio':
+            sys.exit(2)
+        window.close()
+        sys.exit(0)
     app.setApplicationVersion(VERSION)
     window = Monitor()
     window.show()

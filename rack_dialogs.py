@@ -3,11 +3,13 @@ import platform
 import threading
 from PySide6.QtCore import Qt,QTimer
 from report_mail import RECIPIENT, payload, deliver
+from rack_messages import QMessageBox
 from PySide6.QtWidgets import (QApplication,QDialog,QLabel,QPushButton,QVBoxLayout,
-    QHBoxLayout,QFormLayout,QLineEdit,QSpinBox,QCheckBox,QPlainTextEdit,QMessageBox)
-from tc_send import Sender,Timeline,RATES,MTC,audio,rtmidi
+    QHBoxLayout,QFormLayout,QLineEdit,QSpinBox,QCheckBox,QPlainTextEdit)
+from cue_list import CueList
+from tc_send import Program,Sender,Timeline,RATES,MTC,audio,rtmidi
 
-VERSION='0.5.0'
+VERSION='0.8.0'
 STYLE="""
 QDialog{background:#242526}
 QLineEdit,QSpinBox{background:#111314;color:#ffc16b;padding:5px;border:1px solid #494a48}
@@ -26,7 +28,7 @@ class Output(QDialog):
         super().__init__(owner)
         self.owner=owner
         self.engine=None
-        self.setStyleSheet(STYLE)
+        self.setStyleSheet(STYLE.replace('Consolas','Menlo') if asio_audio.MAC else STYLE)
         self.resize(530,420)
         layout=QVBoxLayout(self)
         layout.setContentsMargins(18,16,18,16)
@@ -35,7 +37,7 @@ class Output(QDialog):
         self.clock.setObjectName('readout')
         self.clock.setAlignment(Qt.AlignCenter)
         layout.addWidget(self.clock)
-        form=QFormLayout()
+        self.form=form=QFormLayout()
         layout.addLayout(form)
         from monitor_panel import Selector
         self.fields=[]
@@ -62,22 +64,26 @@ class Output(QDialog):
         layout.addWidget(self.note)
         line=QHBoxLayout()
         layout.addLayout(line)
+        self.line=line
         self.refresh=button('',self.scan)
         self.go=button('',self.begin)
         self.stop=button('',self.end)
         self.stop.setObjectName('stop')
         self.stop.setEnabled(False)
         self.use_asio=False
-        self.asio_btn=button('ASIO',lambda:asio_audio.select_backend(self,self.asio_btn,self.scan))
-        self.asio_btn.setCheckable(True)
-        self.asio_btn.setStyleSheet('QPushButton:checked{color:#ffbf69;border:1px solid #b7823c}')
-        self.fields.append(self.asio_btn)
+        self.audio.currentTextChanged.connect(self.audio.setToolTip)
         self.audio.currentIndexChanged.connect(lambda i:asio_audio.channels(self,i-1,'output'))
         line.addWidget(self.refresh)
-        line.addWidget(self.asio_btn)
         line.addStretch()
         line.addWidget(self.go)
         line.addWidget(self.stop)
+        self.program=button('',self.toggle_program)
+        self.program.setCheckable(True)
+        self.fields.append(self.program)
+        line.insertWidget(0,self.program)
+        self.cues=CueList(self)
+        self.cues.hide()
+        layout.insertWidget(2,self.cues)
         self.timer=QTimer(self)
         self.timer.timeout.connect(self.update_time)
         self.scan()
@@ -97,14 +103,23 @@ class Output(QDialog):
         if not self.use_asio:self.channel.setItemText(1,t('右 / 2','Right / 2','右 / 2'))
         for box in (self.midi,self.audio):
             box.setItemText(0,t('关闭','Off','オフ'))
+        asio_audio.update_labels(self,'output')
         self.refresh.setText(t('刷新输出','Refresh outputs','出力を更新'))
         self.go.setText(t('开始发送','Start','送信開始'))
         self.stop.setText(t('停止发送','Stop','送信停止'))
         self.note.setText(t('独立发生器，不跟随输入。LTC 只接专用线路，请勿接入音箱或耳机。开始后返回主计数器，点击「停止发送」结束。',
             'Free-running generator. Route LTC only to a dedicated line, never to speakers or headphones. The main counters show output. Click Stop TX to finish.',
             '入力には追従しません。LTC は専用回線に接続し、スピーカーやヘッドホンには送らないでください。送信開始後はメインカウンターで確認し、送信停止を押してください。'))
+        self.program.setText(t('节目表','Cue list','番組表'))
+        self.program.setStyleSheet('QPushButton:checked{color:#ffbf69;border:1px solid #b7823c}')
+        self.cues.translate()
+        if self.program.isChecked():
+            self.note.setText(t('双击编辑，拖动排序。全部节目共用帧率和输出。LTC 仅接专用线路。','Double-click to edit. Drag to reorder. All cues share FPS and outputs. Dedicated LTC line only.','ダブルクリックで編集、ドラッグで並べ替え。レートと出力は共通。LTC は専用回線へ。'))
+            self.go.setText(t('播放','Play','再生'))
         self.owner.tx_btn.setText('停止发送' if self.engine else '发送')
         self.owner.tx_btn.setStyleSheet('color:#ffbf69;border:1px solid #b7823c' if self.engine else '')
+        self.owner.deck_btn.setEnabled(not self.engine or self.program.isChecked())
+        self.owner.deck.sync()
         self.owner.setWindowTitle('Timecode Rack '+VERSION+'  |  MTC + LTC'+('  |  TX ON' if self.engine else ''))
 
     def scan(self):
@@ -118,14 +133,40 @@ class Output(QDialog):
         except Exception as exc:
             errors.append(str(exc))
         try:
-            self.channel.clear()
-            if not self.use_asio:self.channel.addItems(['1','2'])
-            self.devices=asio_audio.discover('output') if self.use_asio else audio.Devices().get_playbacks()
-            self.audio.addItems([d['name'] for d in self.devices])
+            errors.extend(asio_audio.populate(self,'output',lambda:audio.Devices().get_playbacks()))
         except Exception as exc:
             errors.append(str(exc))
         self.translate()
         if errors:self.owner.append_log('TX  '+' / '.join(errors))
+
+    def toggle_program(self,*args):
+        on=self.program.isChecked()
+        if on:
+            from main_cues import show_deck
+            self.owner.deck_btn.setChecked(True)
+            show_deck(self.owner,True)
+            return
+        self.start.setVisible(not on)
+        self.labels[0].setVisible(not on)
+        self.cues.setVisible(on)
+        self.cues.disarm()
+        self.cues.held=False
+        self.translate()
+        self.resize(820 if on else 530,670 if on else 420)
+        if on:
+            self.cues.tree.setFocus()
+            self.cues.persist()
+        else:self.clock.setText(self.start.text())
+
+    def advance(self):
+        c=self.cues
+        if self.engine:
+            if c.running is None or c.mode.currentIndex():return
+            if self.engine.error:
+                self.update_time()
+                return
+            if not self.end(completed=True):return
+        if not c.finished and c.index()>=0:self.begin()
 
     def begin(self):
         if self.engine:return
@@ -134,17 +175,27 @@ class Output(QDialog):
         ai=self.audio.currentIndex()-1
         rate=self.rate.currentText()
         try:
+            if ai>=0 and self.devices[ai].get('unavailable'):
+                raise ValueError(t('音频设备不可用','Audio device unavailable','オーディオ機器が使用できません'))
             if mi<0 and ai<0:
                 raise ValueError(t('请选择 MTC 或 LTC 输出。','Choose an MTC or LTC output.','MTC または LTC 出力を選択してください。'))
             if mi>=0 and rate not in MTC:
                 raise ValueError(t('MTC 仅支持 ','MTC supports only ','MTC 対応レート：')+', '.join(MTC))
-            tc=Timeline(self.start.text(),rate)
+            c=self.cues
+            program=self.program.isChecked()
+            if program:
+                if c.finished:c.rewind()
+                first=c.index()
+                if first<0:raise ValueError(t('请先新增节目。','Add a cue first.','番組を追加してください。'))
+                rows=c.rows()
+                tc=Program(rows[first:] if c.mode.currentIndex() else rows[first:first+1],rate)
+            else:tc=Timeline(self.start.text(),rate)
             if ai>=0:
                 route=f"{self.audio.currentText()}\n{self.channel.currentText()}   {self.gain.text()}"
                 prompt=t('确认只接到 LTC 专用线路，未接入监听或扩声系统？',
                          'Confirm this is a dedicated LTC line with no speakers or headphones connected.',
                          'モニターや PA に接続されていない LTC 専用回線ですか？')
-                if QMessageBox.question(self,'LTC',route+'\n\n'+prompt,QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
+                if (not program or c.approved!=route) and QMessageBox.question(self.owner if self.owner.deck.panel is self else self,'LTC',route+'\n\n'+prompt,QMessageBox.Yes|QMessageBox.No,QMessageBox.No)!=QMessageBox.Yes:
                     return
             engine=Sender(tc)
             engine.start((mi,self.midi.currentText()) if mi>=0 else None,
@@ -153,6 +204,12 @@ class Output(QDialog):
             self.failure(exc)
             return
         self.engine=engine
+        if program:
+            c.running=first
+            c.approved=route if ai>=0 else None
+            c.lock(True)
+            c.persist()
+            self.cue_index=-1
         if ai>=0 and self.use_asio:
             self.owner.settings.setValue('asio/output',self.audio.currentText())
             self.owner.settings.setValue('asio/outputChannel',self.channel.currentText())
@@ -162,24 +219,41 @@ class Output(QDialog):
         self.stop.setEnabled(True)
         self.stop.setFocus()
         self.translate()
-        self.owner.append_log('TX  ▶  '+('MTC ' if mi>=0 else '')+('LTC ' if ai>=0 else '')+self.start.text()+'  '+rate)
-        self.hide()
-        self.owner.raise_()
-        self.owner.activateWindow()
+        self.owner.append_log('TX  ▶  '+('MTC ' if mi>=0 else '')+('LTC ' if ai>=0 else '')+('%02d:%02d:%02d:%02d'%tc.at(0))+'  '+rate)
+        if not program:
+            self.hide()
+            self.owner.raise_()
+            self.owner.activateWindow()
+        else:self.owner.deck.play.setFocus()
         self.timer.start(15)
         self.update_time()
 
     def failure(self,exc):
         self.owner.runtime.failure('TX ERROR',exc)
         self.owner.append_log('TX  !  '+str(exc))
-        QMessageBox.warning(self,self.tr3('发送失败','Output error','送信エラー'),str(exc))
+        QMessageBox.warning(self.owner if self.owner.deck.panel is self else self,self.tr3('发送失败','Output error','送信エラー'),str(exc))
 
     def update_time(self):
         e=self.engine
         if not e:return
         try:
             if e.error:raise RuntimeError(e.error)
-            value=e.tc.at(int(e.position()*e.tc.fps))
+            frame=int(e.position()*e.tc.fps)
+            if e.tc.length is not None:
+                c=self.cues
+                if frame>=e.tc.length:
+                    self.clock.setText('%02d:%02d:%02d:%02d'%e.tc.at(e.tc.length-1))
+                    self.end(completed=True)
+                    return
+                index=c.running+e.tc.index(frame)
+                if self.cue_index!=index:
+                    self.cue_index=index
+                    c.select(index)
+                    item=c.tree.topLevelItem(index)
+                    c.playing(index)
+                    self.owner.deck.sync()
+                    self.owner.append_log(f'TX  #{index+1}  '+item.text(2))
+            value=e.tc.at(frame)
             code='%02d:%02d:%02d:%02d'%value
             if code!=self.clock.text():self.clock.setText(code)
             self.owner.show_output(code,e.tc.rate,e.port is not None,e.device is not None)
@@ -187,11 +261,27 @@ class Output(QDialog):
             self.end()
             self.failure(exc)
 
-    def end(self):
+    def end(self,checked=False,*,completed=False):
         if not self.engine:return
         self.timer.stop()
         self.engine.close()
-        if self.engine.error:self.owner.append_log('TX  !  '+self.engine.error)
+        if self.engine.error:
+            self.owner.append_log('TX  !  '+self.engine.error)
+            completed=False
+        c=self.cues
+        if c.running is not None:
+            last=self.cue_index
+            if completed and c.mode.currentIndex():last=c.tree.topLevelItemCount()-1
+            c.running=None
+            c.lock(False)
+            if completed and last+1<c.tree.topLevelItemCount():
+                c.select(last+1)
+            else:
+                c.select(max(0,last))
+                c.finished=completed
+                c.disarm()
+            c.hint()
+            c.tree.setFocus()
         self.engine=None
         self.owner.show_output()
         self.owner.runtime.event('TX STOP')
@@ -199,12 +289,15 @@ class Output(QDialog):
         for widget in self.fields+[self.go,self.refresh]:widget.setEnabled(True)
         self.stop.setEnabled(False)
         self.translate()
+        return completed
 
     def done(self,result):
+        self.cues.disarm()
         self.end()
         super().done(result)
 
     def closeEvent(self,event):
+        self.cues.disarm()
         self.end()
         super().closeEvent(event)
 
@@ -215,6 +308,11 @@ def output(owner):
     if win.engine:
         win.end()
         return
+    if owner.deck.panel is win:
+        owner.deck_btn.setChecked(False)
+        from main_cues import show_deck
+        show_deck(owner,False)
+        owner.deck.detach()
     win.translate()
     win.showNormal()
     win.raise_()
@@ -224,7 +322,7 @@ def output(owner):
 class Feedback(QDialog):
     def __init__(self,owner):
         super().__init__(owner)
-        self.setStyleSheet(STYLE)
+        self.setStyleSheet(STYLE.replace('Consolas','Menlo') if asio_audio.MAC else STYLE)
         self.resize(570,440)
         self.lang=owner.language
         self.worker=None

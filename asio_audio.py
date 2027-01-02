@@ -1,57 +1,120 @@
 """Optional Windows ASIO routes. Open only the selected physical channel."""
 import os
+import sys
+
+MAC = sys.platform == 'darwin'
+BACKEND = 'Core Audio' if MAC else 'ASIO'
+
 import numpy as np
 
 
 def discover(direction):
-    os.environ['SD_ENABLE_ASIO'] = '1'
+    if not MAC:
+        os.environ['SD_ENABLE_ASIO'] = '1'
     import sounddevice as sd
     devices = []
     for api in sd.query_hostapis():
-        if api['name'] != 'ASIO':
+        if api['name'] != BACKEND:
             continue
         for index in api['devices']:
             info = sd.query_devices(index)
             count = info['max_' + direction + '_channels']
             sr = round(info['default_samplerate'])
             if count and sr >= 32000:
-                devices.append(dict(name=f"ASIO · {info['name']} · {sr} Hz",
-                                    asio=index, sr=sr, count=count, sd=sd))
+                devices.append(dict(name=f"{BACKEND} · {info['name']} · {sr} Hz",
+                                    core=MAC, asio=index, sr=sr, count=count, sd=sd))
     return devices
 
 
-def select_backend(owner, button, scan):
-    from PySide6.QtWidgets import QMessageBox
-    owner.use_asio = not owner.use_asio
-    button.setChecked(owner.use_asio)
-    scan()
-    if owner.use_asio and not owner.devices:
-        lang = getattr(owner, 'language', None)
-        if lang is None:
-            lang = owner.owner.language
-        QMessageBox.warning(owner, 'ASIO', (
-            '没有可用的 ASIO 通道。请检查 64 位驱动和声卡连接，关闭占用设备的软件后重启。',
-            'No available ASIO channels. Check the 64-bit driver and connection, close other audio apps and restart.',
-            '利用可能な ASIO チャンネルがありません。64 ビットドライバーと接続を確認し、他のアプリを閉じて再起動してください。')[lang])
+def registered():
+    if sys.platform!='win32':
+        return []
+    import winreg
+    try:
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE,r'SOFTWARE\ASIO') as key:
+            return [winreg.EnumKey(key,i) for i in range(winreg.QueryInfoKey(key)[0])]
+    except OSError:
+        return []
 
 
-def channels(owner, index, direction):
-    if not owner.use_asio:
-        return
+def populate(owner,direction,standard):
+    """Keep the device array aligned with the combo, except for output Off."""
+    from PySide6.QtCore import Qt
+    rx=direction=='input'
+    box=owner.inputs if rx else owner.audio
+    previous=box.currentText() if rx else ''
+    devices=[]
+    errors=[]
+    try:
+        prefix='Core Audio 2ch' if MAC else 'Windows'
+        for item in standard():
+            devices.append(dict(item,name=f"{prefix} · {item['name']}",original=item['name']))
+    except Exception as exc:
+        errors.append(str(exc))
+    try:
+        native=discover(direction)
+        devices.extend(native)
+    except Exception as exc:
+        native=[]
+        errors.append(str(exc))
+    active={d['name'].split(' · ',1)[-1].rsplit(' · ',1)[0].casefold() for d in native}
+    for name in registered():
+        if name.casefold() not in active:
+            devices.append(dict(name='ASIO · '+name,unavailable=True))
+    owner.devices=devices
+    if rx:box.clear()
+    for device in devices:
+        box.addItem(device['name'])
+        idx=box.count()-1
+        if device.get('unavailable'):
+            from PySide6.QtGui import QColor
+            box.model().item(idx).setEnabled(False)
+            box.model().item(idx).setForeground(QColor('#92989e'))
+        box.setItemData(idx,device['name'],Qt.ToolTipRole)
+    if rx:
+        saved=previous or owner.settings.value('audio/inputName','') or owner.settings.value('input','')
+        chosen=next((i for i,d in enumerate(devices) if not d.get('unavailable')
+                     and saved in (d['name'],d.get('original'))),None)
+        if chosen is None:chosen=next((i for i,d in enumerate(devices) if not d.get('unavailable')),-1)
+        box.setCurrentIndex(chosen)
+    channels(owner,box.currentIndex()-(not rx),direction)
+    update_labels(owner,direction)
+    return errors
+
+
+def update_labels(owner,direction):
+    rx=direction=='input'
+    box=owner.inputs if rx else owner.audio
+    lang=owner.language if rx else owner.owner.language
+    suffix=('不可用','Unavailable','使用不可')[lang]
+    for i,d in enumerate(getattr(owner,'devices',[])):
+        if d.get('unavailable'):
+            box.setItemText(i+(not rx),d['name']+' · '+suffix)
+    width=max((box.fontMetrics().horizontalAdvance(box.itemText(i)) for i in range(box.count())),default=0)
+    box.view().setMinimumWidth(min(width+52,720))
+
+
+def channels(owner,index,direction):
+    rx=direction=='input'
+    device=owner.devices[index] if 0<=index<len(owner.devices) else {}
+    owner.use_asio='asio' in device
     owner.channel.clear()
-    if index < 0 or index >= len(owner.devices):
-        return
-    device = owner.devices[index]
-    owner.channel.addItems([f'CH {i+1:02}' for i in range(device['count'])])
-    settings = owner.settings if direction == 'input' else owner.owner.settings
-    if settings.value('asio/'+direction) == device['name']:
-        owner.channel.setCurrentText(settings.value('asio/'+direction+'Channel',''))
+    settings=owner.settings if rx else owner.owner.settings
+    if device.get('unavailable'):return
+    if owner.use_asio:
+        owner.channel.addItems([f'CH {i+1:02}' for i in range(device['count'])])
+        if settings.value('asio/'+direction)==device['name']:
+            owner.channel.setCurrentText(settings.value('asio/'+direction+'Channel',''))
+    else:
+        lang=owner.language if rx else owner.owner.language
+        owner.channel.addItems([('左 / 1','Left / 1','左 / 1')[lang],('右 / 2','Right / 2','右 / 2')[lang]])
+        if rx:owner.channel.setCurrentIndex(int(settings.value('channel')=='右 / 2'))
 
 
 class Route:
     def __init__(self, device, channel, direction):
         if not 0 <= channel < device['count']:
-            raise ValueError('ASIO channel')
+            raise ValueError(BACKEND+' channel')
         self.device, self.channel, self.direction = device, channel, direction
 
     def start(self, generator):
@@ -78,6 +141,13 @@ class Session:
         device = (rx or tx).device
         sd = device['sd']
         def settings(route):
+            if device.get('core'):
+                if route.direction == 'input':
+                    mapping = [route.channel]
+                else:
+                    mapping = [-1] * route.device['count']
+                    mapping[route.channel] = 0
+                return sd.CoreAudioSettings(channel_map=mapping)
             return sd.AsioSettings(channel_selectors=[route.channel])
         def receive(data, frames, timing, status):
             rx.generator.send(data)
@@ -106,9 +176,9 @@ class Session:
 
     def add(self, route):
         if self.tx or (self.rx and route.direction == 'input'):
-            raise RuntimeError('ASIO: stop TX first / 请先停止发送 / 先に送信を停止してください')
+            raise RuntimeError(BACKEND+': stop TX first / 请先停止发送 / 先に送信を停止してください')
         if self.rx and self.rx.device['asio'] != route.device['asio']:
-            raise RuntimeError('ASIO: RX & TX must use the same driver / 收发请使用同一驱动 / 同じドライバーを選択してください')
+            raise RuntimeError(BACKEND+': RX & TX must use the same driver / 收发请使用同一驱动 / 同じドライバーを選択してください')
         previous = self.rx
         self.stop()
         if route.direction == 'input':
@@ -136,3 +206,4 @@ class Session:
 
 
 session = Session()
+

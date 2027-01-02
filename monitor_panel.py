@@ -1,7 +1,8 @@
+import asio_audio
 from PySide6.QtWidgets import (QFrame,QVBoxLayout,QHBoxLayout,QComboBox,QPlainTextEdit,
     QProgressBar,QSizePolicy,QWidget)
 from PySide6.QtGui import QPainter,QColor,QFont,QIcon,QPixmap,QPen,QShortcut,QKeySequence
-from PySide6.QtCore import Qt,QTimer,QSize,QRectF
+from PySide6.QtCore import Qt,QTimer,QSize,QRectF,QTime
 from rack_dialogs import output, feedback, VERSION
 from monitor_languages import QLabel,QPushButton,LANGS
 
@@ -70,16 +71,18 @@ class Display(QLabel):
 class Meter(QProgressBar):
     def paintEvent(self,event):
         p=QPainter(self)
-        p.setFont(QFont('Consolas',8))
+        large=self.height()>=45
+        bar=21 if large else 9
+        p.setFont(QFont('Menlo' if asio_audio.MAC else 'Consolas',11 if large else 8))
         width=self.width()-18
         for i in range(60):
             c='#86bc81' if i<48 else '#e5b760' if i<57 else '#ec6756'
-            p.fillRect(QRectF(9+i*width/60,2,width/60-1,9),QColor(c if i<self.value() else '#191a1a'))
+            p.fillRect(QRectF(9+i*width/60,2,width/60-1,bar),QColor(c if i<self.value() else ('#313537' if large else '#191a1a')))
         p.setPen(QColor('#a7a7a5'))
         for db in (-60,-48,-36,-24,-12,-6,0):
             x=int(9+(60+db)*width/60)
-            p.drawLine(x,12,x,14)
-            p.drawText(QRectF(x-12,14,24,14),Qt.AlignmentFlag.AlignCenter,str(db))
+            p.drawLine(x,bar+3,x,bar+5)
+            p.drawText(QRectF(x-15,bar+5,30,20 if large else 14),Qt.AlignmentFlag.AlignCenter,str(db))
 
 
 class Selector(QComboBox):
@@ -109,10 +112,10 @@ def row(layout,*items):
 
 def build(w):
     from pathlib import Path
-    icon=QIcon(str(Path(__file__).with_name('Timecode-Rack.ico')))
+    icon=QIcon(str(Path(__file__).with_name('Timecode-Rack.png' if asio_audio.MAC else 'Timecode-Rack.ico')))
     w.setWindowIcon(icon)
     w.setObjectName('console')
-    w.setStyleSheet(STYLE)
+    w.setStyleSheet(STYLE.replace('Consolas','Menlo').replace('Microsoft YaHei UI','Helvetica Neue').replace('Segoe UI','Helvetica Neue') if asio_audio.MAC else STYLE)
     w.resize(1040,662)
     root=QVBoxLayout(w)
     root.setContentsMargins(0,0,0,0)
@@ -186,12 +189,11 @@ def build(w):
         refresh.clicked.connect(w.scan if i else w.refresh)
         row(sub,label('LTC 输入' if i else 'MIDI 输入'),None,refresh,button)
         if i:
-            w.asio_btn=QPushButton('ASIO')
-            w.asio_btn.setCheckable(True)
-            w.asio_btn.setStyleSheet('QPushButton:checked{color:#ffbf69;border:1px solid #b7823c}')
-            row(sub,(combo,1),w.asio_btn)
-        else:
             sub.addWidget(combo)
+        else:
+            w.details=QPushButton('详情')
+            w.details.setCheckable(True)
+            row(sub,(combo,1),w.details)
         if i:
             row(sub,(w.channel,1),(w.mode,1))
             sub.addWidget(w.lstate,1)
@@ -200,10 +202,20 @@ def build(w):
         else:
             sub.addWidget(w.status,1)
             sub.addWidget(w.hint,1)
-            sub.addWidget(label('MIDI   /   F1   ·   SysEx','meta'))
+            w.protocol=label('MIDI   /   F1   ·   SysEx','meta')
+            sub.addWidget(w.protocol)
+            sub.addStretch()
+            def show_stats(*args):
+                opened=w.details.isChecked()
+                w.status.setVisible(opened or w.status.source.startswith(('无法','连接失败')))
+                w.hint.setVisible(opened or w.hint.source.startswith(('无法','同一端口','收到 MIDI','等待有效')))
+                w.protocol.setVisible(opened)
+            w.refresh_stats=show_stats
+            w.details.toggled.connect(show_stats)
+            show_stats()
     toolbar=QFrame()
     toolbar.setObjectName('strip')
-    bar=QHBoxLayout(toolbar)
+    w.transport_bar=bar=QHBoxLayout(toolbar)
     bar.setContentsMargins(12,5,10,5)
     bar.setSpacing(6)
     root.addWidget(toolbar)
@@ -220,18 +232,64 @@ def build(w):
     w.tx_btn.clicked.connect(lambda:output(w))
     report=QPushButton('错误反馈')
     report.clicked.connect(lambda:feedback(w))
-    for item in [label('事件日志'),clear,export,None,w.tx_btn,report,w.focus_btn,w.languages]:
+    from main_cues import Deck,show_deck
+    w.deck_btn=QPushButton('节目表')
+    w.deck_btn.setCheckable(True)
+    w.deck_btn.setStyleSheet('QPushButton:checked{color:#ffbf69;border:1px solid #b7823c}')
+    w.deck_btn.clicked.connect(lambda on:show_deck(w,on))
+    w.log_actions=[label('事件日志'),clear,export]
+    for item in [w.deck_btn,*w.log_actions,None,w.tx_btn,report,w.focus_btn,w.languages]:
         if item is None:bar.addStretch()
         else:bar.addWidget(item)
     w.log=QPlainTextEdit()
     w.log.setReadOnly(True)
     w.log.setMaximumBlockCount(1500)
-    root.addWidget(w.log,2)
-    logs=w.log
+    w.footer=QStackedWidget()
+    w.deck=Deck(w)
+    w.footer.addWidget(w.log)
+    w.footer.addWidget(w.deck)
+    root.addWidget(w.footer,2)
+    logs=w.footer
     controls.append(toolbar)
     w.focus_btn.setToolTip("F11  /  Esc")
 
+    # Always meter the incoming samples, even while the LTC counter displays TX.
+    w.live_strip=QFrame()
+    w.live_strip.setStyleSheet('QFrame {background:#101111}')
+    live=QHBoxLayout(w.live_strip)
+    live.setContentsMargins(20,8,24,8)
+    live.setSpacing(20)
+    live.addWidget(label('LTC IN','name'))
+    w.live_meter=Meter()
+    w.live_meter.setRange(0,60)
+    w.live_meter.setValue(0)
+    w.live_meter.setFixedHeight(48)
+    w.live_meter.setTextVisible(False)
+    w.meter.valueChanged.connect(w.live_meter.setValue)
+    live.addWidget(w.live_meter,1)
+    w.live_peak=IconLabel('−∞ dBFS')
+    w.live_peak.setAlignment(Qt.AlignCenter)
+    w.live_peak.setMinimumWidth(140)
+    mono='Menlo' if asio_audio.MAC else 'Consolas'
+    w.live_peak.setStyleSheet(f'font:22px {mono};color:#cdd6cb')
+    live.addWidget(w.live_peak)
+    w.wall_time=IconLabel()
+    w.wall_time.setStyleSheet(f'font:bold 56px {mono};color:#f2f3f4;border-left:1px solid #414447;padding-left:24px')
+    live.addWidget(w.wall_time)
+    root.addWidget(w.live_strip)
+    w.live_strip.hide()
+    def tick():
+        value=QTime.currentTime().toString('HH:mm:ss')
+        if value!=w.wall_time.text():w.wall_time.setText(value)
+    w.wall_timer=QTimer(w)
+    w.wall_timer.timeout.connect(tick)
+
     def focus(on):
+        w.live_strip.setVisible(on)
+        if on:
+            tick()
+            w.wall_timer.start(100)
+        else:w.wall_timer.stop()
         for widget in controls+[logs]:widget.setVisible(not on)
         w.focus_btn.setText('退出大屏' if on else '大屏模式')
         if on:

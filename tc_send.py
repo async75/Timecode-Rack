@@ -12,6 +12,7 @@ MTC = ('24','25','29.97 DF','30')
 
 
 class Timeline:
+    length = None
     def __init__(self, start, rate):
         self.rate = rate
         self.num, self.den = RATES[rate]
@@ -65,6 +66,32 @@ class Timeline:
         return edges.cumprod(dtype=np.int8)
 
 
+class Program(Timeline):
+    # Half-open ranges [IN, OUT). One physical clock for all cues.
+    def __init__(self, rows, rate):
+        if not rows:
+            raise ValueError('Empty cue list')
+        super().__init__(rows[0][1], rate)
+        self.starts, self.cues = [], []
+        self.length = 0
+        for name, begin, end in rows:
+            cue = Timeline(begin, rate)
+            size = Timeline(end, rate).start - cue.start
+            if size <= 0:
+                raise ValueError(f'{name}: OUT > IN')
+            self.starts.append(self.length)
+            self.cues.append(cue)
+            self.length += size
+
+    def index(self, frame):
+        from bisect import bisect_right
+        return max(0, bisect_right(self.starts, frame)-1)
+
+    def at(self, offset):
+        i = self.index(offset)
+        return self.cues[i].at(offset-self.starts[i])
+
+
 class Wave:
     def __init__(self, timeline, channel, db, sr=48000):
         self.sr = sr
@@ -83,6 +110,8 @@ class Wave:
         i = 0
         while i<count:
             frame = int(indices[i]//160)
+            if self.tc.length is not None and frame >= self.tc.length:
+                break
             if self.frame != frame:
                 self.values = self.tc.half_bits(frame)*self.gain
                 self.frame = frame
@@ -166,17 +195,32 @@ class Sender:
     def run(self):
         tick = 0
         hz = self.tc.fps*4
+        current = 0
         try:
             while not self.halt.is_set():
-                ahead = tick-self.position()*hz
+                position = self.position()*hz
+                if self.tc.length is not None:
+                    if position >= self.tc.length*4:
+                        return
+                    index = self.tc.index(int(position/4))
+                    if current != index:
+                        current = index
+                        tick = self.tc.starts[index]*4
+                        self.port.send_message(self.tc.cues[index].full())
+                ahead = tick-position
                 if ahead>0:
                     self.halt.wait(ahead/hz)
                     continue
                 if ahead < -2:
                     # Resync on a complete group instead of flooding delayed messages.
-                    tick = ((int(self.position()*hz)+7)//8)*8
+                    base = self.tc.starts[current]*4 if self.tc.length is not None else 0
+                    tick = base+((int(position-base)+7)//8)*8
                     continue
-                self.port.send_message(self.tc.quarter(tick))
+                if self.tc.length is not None:
+                    local = tick-self.tc.starts[current]*4
+                    self.port.send_message(self.tc.cues[current].quarter(local))
+                else:
+                    self.port.send_message(self.tc.quarter(tick))
                 tick += 1
         except Exception as exc:
             self.error = str(exc) or type(exc).__name__

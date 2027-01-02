@@ -9,7 +9,8 @@ import rack_dialogs as ui
 from tc_send import Timeline,Wave,Sender,MTC,RATES
 from tc_reader_audio import Decoder
 from PySide6.QtCore import QSettings,QTimer
-from PySide6.QtWidgets import QApplication,QMessageBox,QPlainTextEdit
+from rack_messages import QMessageBox
+from PySide6.QtWidgets import QApplication,QPlainTextEdit
 
 assert Timeline('00:00:59:29','29.97 DF').at(1)==(0,1,0,2)
 assert Timeline('00:09:59:29','29.97 DF').at(1)==(0,10,0,0)
@@ -79,11 +80,20 @@ with patch('tc_send.rtmidi.MidiOut',Port), patch('tc_send.audio.PlaybackDevice',
         initial=w.tx_clocks[0].text()
         port=e.port
         dev=e.device
-        for _ in range(25):
+        # Advance the fake audio clock by elapsed samples, including UI render time.
+        start = time.monotonic()
+        samples = 480
+        while time.monotonic()-start < 1.5:
             time.sleep(.01)
-            dev.stream.send(480)
+            target = max(samples+1, round((time.monotonic()-start)*48000)+480)
+            dev.stream.send(target-samples)
+            samples = target
             app.processEvents()
-        assert len(port.data)>15 and port.data[0]==e.tc.full()
+            if len(port.data)>15 and w.tx_clocks[0].text()!=initial:
+                break
+        assert not e.error, e.error
+        assert len(port.data)>15, len(port.data)
+        assert port.data[0]==e.tc.full(), (port.data[0],e.tc.full())
         assert initial!=w.tx_clocks[0].text()==w.tx_clocks[1].text()
         w.show_mtc(time.monotonic(),12,34,56,1,'24',1)
         assert w.counter_stacks[0].currentWidget().text().startswith('01:00:')

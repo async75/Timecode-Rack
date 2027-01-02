@@ -1,0 +1,67 @@
+name: Timecode Rack 0.8.0
+on:
+  push:
+    branches: [release-080]
+    paths-ignore: ['*.md', 'monitor.png']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-26
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+          - runner: windows-2025
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m pip install --only-binary=:all: -r requirements.txt pyinstaller==6.22.0
+      - name: Offline regression tests
+        shell: bash
+        env:
+          QT_QPA_PLATFORM: offscreen
+          PYTHONUTF8: '1'
+        run: |
+          for t in test_devices.py test_messages.py test_cue_editor.py test_fullscreen.py test_instance.py test_program.py test_asio.py test_coreaudio.py test_output.py monitor_check.py check_languages.py test_stability.py test_feedback.py; do
+            python "$t" || exit 1
+          done
+      - if: runner.os == 'macOS'
+        run: bash build_mac.sh ${{ matrix.arch }}
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm Timecode-Rack.spec
+          if ($LASTEXITCODE) { throw 'PyInstaller failed' }
+          $env:QT_QPA_PLATFORM='offscreen'
+          $app=Start-Process '.\dist\Timecode-Rack\Timecode-Rack.exe' -ArgumentList '--check-program' -PassThru -Wait -WindowStyle Hidden
+          if ($app.ExitCode) { throw 'App smoke test failed' }
+          $iscc="${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+          if (!(Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          & $iscc setup.iss
+          if ($LASTEXITCODE) { throw 'Installer failed' }
+          Copy-Item notices dist\Timecode-Rack\notices -Recurse
+          Copy-Item Show-Example.json dist\Timecode-Rack
+          Compress-Archive dist\Timecode-Rack Timecode-Rack-0.8.0-Windows-x64.zip
+          Copy-Item Output\*.exe .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Timecode-Rack-0.8.0-${{ matrix.arch }}
+          path: |
+            Timecode-Rack-0.8.0-*.dmg
+            Timecode-Rack-0.8.0-*.exe
+            Timecode-Rack-0.8.0-*.zip
+          if-no-files-found: error
+          retention-days: 30
