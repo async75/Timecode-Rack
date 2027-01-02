@@ -1,0 +1,39 @@
+name: Publish Timecode Rack 0.8.0
+on:
+  push:
+    branches: [publish-080]
+    paths: [.github/workflows/publish.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  publish:
+    if: github.repository == 'async75/Timecode-Rack' && github.event.before == '39b3c809962d1e783d3853b788777f65f2378d44'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: async75/Timecode-Rack
+        run: |
+          set -euo pipefail
+          mkdir files
+          cp Timecode-Rack-0.8.0-Promo-ZH.mp4 files/
+          echo '2b1f83571543b8daf7035eb77c23282fd24620789ba72ad02a4c484ddc16cac3  files/Timecode-Rack-0.8.0-Promo-ZH.mp4' | sha256sum -c -
+          gh api repos/$GH_REPO/actions/artifacts/18474910842/zip > 18474910842.zip
+          echo '9d9e5c19818934a9ebf054e23072d27d8726acf75aafc1690c48434c044f4812  18474910842.zip' | sha256sum -c -
+          unzip 18474910842.zip Timecode-Rack-0.8.0-Setup-x64.exe Timecode-Rack-0.8.0-Windows-x64.zip -d files
+          gh api repos/$GH_REPO/actions/artifacts/18473333874/zip > 18473333874.zip
+          echo '399b4d0871e8b1b8dc02a1030c3055fa249246777c77173f8c2939d2b5e6ea11  18473333874.zip' | sha256sum -c -
+          unzip 18473333874.zip Timecode-Rack-0.8.0-macOS-x86_64.dmg -d files
+          gh api repos/$GH_REPO/actions/artifacts/18473124913/zip > 18473124913.zip
+          echo '3d548f5ebeb9a0459dcd77ff6a7af006de1f1437a643cb78509e9c7a34fff481  18473124913.zip' | sha256sum -c -
+          unzip 18473124913.zip Timecode-Rack-0.8.0-macOS-arm64.dmg -d files
+          unzip -tq files/*.zip
+          (cd files && sha256sum Timecode* > SHA256SUMS.txt)
+          gh release create v0.8.0 files/* --target f5686356513332104b581a9200d49ebc104bdf42 --title 'Timecode Rack v0.8.0 · Windows & macOS' --notes-file CHANGELOG.md --latest
+          gh release view v0.8.0 --json url,isDraft,isPrerelease
+
